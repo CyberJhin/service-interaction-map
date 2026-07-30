@@ -10,13 +10,13 @@ export interface ServiceNodeDimensions {
   height: number
 }
 
-const ICON_WIDTH = 36
+const ICON_WIDTH = 40
 const HORIZONTAL_PADDING = 24
 const CONTENT_GAP = 11
-const WARNING_WIDTH = 38
-const CHARACTER_WIDTH = 6.5
-const NAME_LINE_HEIGHT = 16
-const META_LINE_HEIGHT = 14
+const WARNING_WIDTH = 42
+const CHARACTER_WIDTH = 7.3
+const NAME_LINE_HEIGHT = 18
+const META_LINE_HEIGHT = 16
 
 export function serviceNodeDimensions({
   label,

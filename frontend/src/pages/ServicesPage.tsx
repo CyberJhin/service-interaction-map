@@ -40,18 +40,18 @@ export function ServicesPage() {
               onClick={() => setSelectedService(service)}
               aria-label={`Открыть сервис ${service.displayName}`}
             >
-              <span className={`service-list-card__icon ${service.resolved ? '' : 'is-unresolved'}`}><Box size={20} /></span>
+              <span className={`service-list-card__icon ${service.resolved ? '' : 'is-unresolved'}`}><Box size={23} /></span>
               <span className="service-list-card__content">
                 <strong>{service.displayName}</strong>
                 <span>{service.sourceFile ?? 'Внешняя зависимость'}</span>
               </span>
               {(service.diagnosticCounts.warning > 0 || service.diagnosticCounts.error > 0) && (
                 <span className="warning-badge">
-                  <AlertTriangle size={13} />
+                  <AlertTriangle size={14} />
                   {service.diagnosticCounts.warning + service.diagnosticCounts.error}
                 </span>
               )}
-              <ChevronRight className="service-list-card__chevron" size={17} />
+              <ChevronRight className="service-list-card__chevron" size={19} />
             </button>
           ))}
         </div>

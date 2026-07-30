@@ -153,7 +153,21 @@ test('opens a service catalog card and shows the untouched YAML source', async (
   await page.getByRole('link', { name: 'Сервисы' }).click()
   await expect(page.getByRole('heading', { name: 'Сервисы каталога' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Открыть сервис application-service' }).click()
+  const serviceCard = page.getByRole('button', { name: 'Открыть сервис application-service' })
+  const cardReadability = await serviceCard.evaluate((element) => {
+    const title = element.querySelector('strong')
+    const meta = element.querySelector('.service-list-card__content > span')
+    return {
+      height: element.getBoundingClientRect().height,
+      titleSize: Number.parseFloat(title ? getComputedStyle(title).fontSize : '0'),
+      metaSize: Number.parseFloat(meta ? getComputedStyle(meta).fontSize : '0'),
+    }
+  })
+  expect(cardReadability.height).toBeGreaterThanOrEqual(82)
+  expect(cardReadability.titleSize).toBeGreaterThanOrEqual(15)
+  expect(cardReadability.metaSize).toBeGreaterThanOrEqual(12)
+
+  await serviceCard.click()
   const drawer = page.getByRole('dialog', { name: 'application-service' })
   await expect(drawer).toBeVisible()
   await expect(drawer.getByText('application.events')).toBeVisible()
@@ -221,6 +235,12 @@ async function expectStableHover(page: import('@playwright/test').Page) {
 
   await expect(page.locator('.service-node')).toHaveCount(6)
   await expect(unrelated).toHaveCSS('opacity', '0.28')
+  const preview = page.getByRole('tooltip')
+  await expect(preview).toContainText(longServiceName)
+  const previewFontSize = await preview.locator('strong').evaluate(
+    (element) => Number.parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(previewFontSize).toBeGreaterThanOrEqual(14)
   await expect(page.locator('.layout-warning--error')).toHaveCount(0)
 }
 
