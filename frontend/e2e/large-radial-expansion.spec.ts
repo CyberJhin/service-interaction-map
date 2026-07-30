@@ -17,6 +17,12 @@ const childIds = Array.from(
 
 test('keeps a dense first level stable and reveals an expanded branch', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  let graphRequestCount = 0
+  page.on('request', (request) => {
+    if (/\/api\/v1\/catalogs\/[^/]+\/graph\?/.test(request.url())) {
+      graphRequestCount += 1
+    }
+  })
   const catalogId = await uploadLargeCatalog(page)
   await page.goto(
     `/catalogs/${catalogId}/map?root=${rootId}&depth=1`
@@ -40,6 +46,26 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
   await expect(page.locator('.react-flow__edge')).toHaveCount(36)
   await page.locator('.map-state').waitFor({ state: 'detached' }).catch(() => undefined)
   await page.getByRole('button', { name: 'Закрыть детали' }).click()
+
+  const requestsBeforeSearch = graphRequestCount
+  const mapSearch = page.getByRole('combobox', { name: 'Сервис на карте' })
+  await mapSearch.pressSequentially('expanded-child-service-06')
+  await expect(page.getByRole('option', {
+    name: /expanded-child-service-06/,
+  })).toBeVisible()
+  expect(new URL(page.url()).searchParams.has('search')).toBe(false)
+  expect(new URL(page.url()).searchParams.get('root')).toBe(rootId)
+  expect(graphRequestCount).toBe(requestsBeforeSearch)
+
+  await page.getByRole('option', { name: /expanded-child-service-06/ }).click()
+  await expect(page.getByRole('heading', {
+    name: 'expanded-child-service-06',
+  })).toBeVisible()
+  await expect(page.locator('.service-node')).toHaveCount(37)
+  expect(new URL(page.url()).searchParams.get('root')).toBe(rootId)
+  expect(graphRequestCount).toBe(requestsBeforeSearch)
+  await page.getByRole('button', { name: 'Закрыть детали' }).click()
+  await page.getByRole('button', { name: 'Вписать карту' }).click()
 
   const expandedPositions = await graphPositions(page, [
     rootId,

@@ -433,6 +433,37 @@ h2 { margin-bottom: 6px; font-size: 18px; }
 .service-picker__options strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .service-picker__options small { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .service-picker__empty { display: block; padding: 13px 9px; color: var(--muted); font-size: 11px; text-align: center; }
+.map-service-picker__options { min-width: 250px; }
+.map-service-option {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  border-radius: 7px;
+}
+.map-service-option:hover { background: #f2edff; }
+.map-service-option.is-hidden { background: #f7f8fa; }
+.map-service-picker__options .map-service-option__focus {
+  width: auto;
+  min-width: 0;
+}
+.map-service-picker__options .map-service-option__focus:hover,
+.map-service-picker__options .map-service-option__focus[aria-selected="true"] {
+  background: transparent;
+}
+.map-service-picker__options .map-service-option__visibility {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  align-self: center;
+  padding: 0;
+  color: #727b8d;
+}
+.map-service-picker__options .map-service-option__visibility:hover {
+  color: #5c31c6;
+  background: #e9e1ff;
+}
 .toolbar-actions { display: flex; align-items: center; gap: 7px; }
 .hidden-nodes-menu { position: relative; }
 .hidden-nodes-menu > summary {

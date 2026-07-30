@@ -90,6 +90,7 @@ export function MapPage() {
   const [notice, setNotice] = useState<MapNoticeState | null>(null)
   const mapCaptureRef = useRef<HTMLDivElement>(null)
   const hoverTargetRef = useRef<HoverTarget>(null)
+  const pendingFocusNodeRef = useRef<string | null>(null)
   const fittedScopeRef = useRef('')
   const lastGoodGraphRef = useRef<{ root: string; graph: GraphResponse } | null>(null)
   const selectedNodeId = useUiStore((state) => state.selectedNodeId)
@@ -105,7 +106,6 @@ export function MapPage() {
   const protocols = parseProtocols(params.get('protocols'))
   const protocolsKey = protocols.join(',')
   const layout = parseLayout(params.get('layout'))
-  const search = params.get('search') ?? ''
   const hiddenParam = params.get('hidden') ?? ''
   const expandedParam = params.get('expanded') ?? ''
   const currentExpandedParam = optimisticExpandedParam ?? expandedParam
@@ -115,7 +115,6 @@ export function MapPage() {
     depth,
     direction,
     protocolsKey,
-    search,
     hiddenParam,
   ].join('|')
   const requestedExpandedNodeIds = useMemo(
@@ -138,6 +137,10 @@ export function MapPage() {
     queryFn: () => api.services(catalogId),
     enabled: Boolean(catalogId),
   })
+
+  useEffect(() => {
+    if (params.has('search')) updateParams({ search: '' }, true)
+  }, [params, updateParams])
 
   useEffect(() => {
     if (!root && servicesQuery.data?.length) {
@@ -164,7 +167,6 @@ export function MapPage() {
       depth,
       direction,
       protocolsKey,
-      search,
       expandedNodeIds.join(','),
     ],
     queryFn: async ({ signal }) => {
@@ -174,7 +176,6 @@ export function MapPage() {
           depth: queryRoot === root ? depth : 1,
           direction,
           protocols,
-          search,
         }, signal)),
       )
       const primary = results[0]
@@ -456,6 +457,18 @@ export function MapPage() {
     }),
     [graphData, hiddenNodeIds],
   )
+  const mapSearchNodes = useMemo(() => {
+    const visibleNodeIds = new Set(visibleGraphNodes.map((node) => node.id))
+    return graphData?.nodes
+      .filter((node) => visibleNodeIds.has(node.id) || hiddenNodeIds.has(node.id))
+      .map((node) => ({
+        id: node.id,
+        displayName: node.displayName,
+        level: node.level,
+        root: node.id === root,
+        hidden: hiddenNodeIds.has(node.id),
+      })) ?? []
+  }, [graphData, hiddenNodeIds, root, visibleGraphNodes])
   const expandedNodes = useMemo(
     () => effectiveExpandedNodeIds.map((id) => {
       const service = servicesQuery.data?.find((candidate) => candidate.id === id)
@@ -703,9 +716,9 @@ export function MapPage() {
     })
   }
 
-  const setHiddenNodes = (ids: Set<string>) => {
+  const setHiddenNodes = useCallback((ids: Set<string>) => {
     updateParams({ hidden: [...ids].sort().join(',') })
-  }
+  }, [updateParams])
 
   const setExpandedNodes = (ids: string[]) => {
     const normalized = [...new Set(ids)].filter((id) => id !== root).join(',')
@@ -810,6 +823,46 @@ export function MapPage() {
     clearSelection()
   }
 
+  const focusMapNode = useCallback((serviceId: string) => {
+    const position = layoutState.positions[serviceId]
+    const dimensions = nodeDimensions.get(serviceId)
+    if (!flow || !position || !dimensions) return false
+    selectNode(serviceId)
+    void flow.setCenter(
+      position.x + dimensions.width / 2,
+      position.y + dimensions.height / 2,
+      {
+        zoom: Math.min(1.1, Math.max(0.85, flow.getZoom())),
+        duration: 350,
+      },
+    )
+    return true
+  }, [flow, layoutState.positions, nodeDimensions, selectNode])
+
+  const showMapNode = useCallback((serviceId: string) => {
+    if (hiddenNodeIds.has(serviceId)) {
+      pendingFocusNodeRef.current = serviceId
+      const next = new Set(hiddenNodeIds)
+      next.delete(serviceId)
+      setHiddenNodes(next)
+      return
+    }
+    focusMapNode(serviceId)
+  }, [focusMapNode, hiddenNodeIds, setHiddenNodes])
+
+  useEffect(() => {
+    const serviceId = pendingFocusNodeRef.current
+    if (
+      !serviceId
+      || layoutState.pending
+      || !visibleGraphNodes.some((node) => node.id === serviceId)
+    ) return
+    const timeout = window.setTimeout(() => {
+      if (focusMapNode(serviceId)) pendingFocusNodeRef.current = null
+    }, 50)
+    return () => window.clearTimeout(timeout)
+  }, [focusMapNode, layoutState.pending, visibleGraphNodes])
+
   const selectedNode = visibleGraphNodes.find((node) => node.id === selectedNodeId)
   const selectedEdges = visualEdgeGroups.find((edge) => edge.id === selectedEdgeId)?.relations
   const expandedCompactEdge = Boolean(selectedEdgeId && compactEdgeIds.has(selectedEdgeId))
@@ -832,7 +885,7 @@ export function MapPage() {
           direction={direction}
           protocols={protocols}
           layout={layout}
-          search={search}
+          mapNodes={mapSearchNodes}
           hiddenNodes={hiddenNodes}
           expandedNodes={expandedNodes}
           onRootChange={changeRoot}
@@ -843,7 +896,8 @@ export function MapPage() {
           onDirectionChange={(value) => updateParams({ direction: value })}
           onProtocolToggle={toggleProtocol}
           onLayoutChange={(value) => updateParams({ layout: value })}
-          onSearchChange={(value) => updateParams({ search: value })}
+          onShowMapNode={showMapNode}
+          onHideMapNode={hideNode}
           onFitView={() => flow?.fitView({ padding: 0.2, duration: 350 })}
           onReset={() => setParams({ root, depth: '1', direction: 'BOTH', protocols: defaultProtocols.join(','), layout: 'RADIAL' })}
           onRestoreHidden={(id) => {

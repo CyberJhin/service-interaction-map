@@ -7,6 +7,14 @@ import type {
   ServiceSummary,
 } from '../types/api'
 
+export interface MapSearchNode {
+  id: string
+  displayName: string
+  level: number
+  root: boolean
+  hidden: boolean
+}
+
 interface MapToolbarProps {
   services: ServiceSummary[]
   root: string
@@ -14,7 +22,7 @@ interface MapToolbarProps {
   direction: GraphDirection
   protocols: RelationProtocol[]
   layout: LayoutMode
-  search: string
+  mapNodes: MapSearchNode[]
   hiddenNodes?: Array<{ id: string; displayName: string }>
   expandedNodes?: Array<{ id: string; displayName: string }>
   onRootChange: (value: string) => void
@@ -22,7 +30,8 @@ interface MapToolbarProps {
   onDirectionChange: (value: GraphDirection) => void
   onProtocolToggle: (value: RelationProtocol) => void
   onLayoutChange: (value: LayoutMode) => void
-  onSearchChange: (value: string) => void
+  onShowMapNode: (id: string) => void
+  onHideMapNode: (id: string) => void
   onFitView: () => void
   onReset: () => void
   onRestoreHidden?: (id: string) => void
@@ -47,6 +56,8 @@ export function MapToolbar(props: MapToolbarProps) {
   const selectedService = resolvedServices.find((service) => service.id === props.root)
   const [rootQuery, setRootQuery] = useState(selectedService?.displayName ?? props.root)
   const [rootOpen, setRootOpen] = useState(false)
+  const [mapQuery, setMapQuery] = useState('')
+  const [mapOpen, setMapOpen] = useState(false)
   const normalizedQuery = rootQuery.trim().toLowerCase()
   const rootOptions = resolvedServices
     .filter((service) => {
@@ -59,6 +70,19 @@ export function MapToolbar(props: MapToolbarProps) {
       ].some((value) => value?.toLowerCase().includes(normalizedQuery))
     })
     .slice(0, 10)
+  const normalizedMapQuery = mapQuery.trim().toLocaleLowerCase('ru')
+  const mapOptions = useMemo(() => props.mapNodes
+    .filter((node) => (
+      !normalizedMapQuery
+      || node.displayName.toLocaleLowerCase('ru').includes(normalizedMapQuery)
+      || node.id.toLocaleLowerCase('ru').includes(normalizedMapQuery)
+    ))
+    .sort((left, right) => (
+      Number(left.hidden) - Number(right.hidden)
+      || left.level - right.level
+      || left.displayName.localeCompare(right.displayName, 'ru')
+    ))
+    .slice(0, 12), [normalizedMapQuery, props.mapNodes])
   const hiddenNodes = props.hiddenNodes ?? []
   const expandedNodes = props.expandedNodes ?? []
 
@@ -71,6 +95,11 @@ export function MapToolbar(props: MapToolbarProps) {
     setRootQuery(service?.displayName ?? id)
     setRootOpen(false)
     props.onRootChange(id)
+  }
+
+  const showMapNode = (id: string) => {
+    props.onShowMapNode(id)
+    setMapOpen(false)
   }
 
   return (
@@ -184,14 +213,91 @@ export function MapToolbar(props: MapToolbarProps) {
       </fieldset>
 
       <label className="field field--search">
-        <span>Поиск</span>
-        <div className="input-with-icon">
-          <Search size={16} />
-          <input
-            value={props.search}
-            onChange={(event) => props.onSearchChange(event.target.value)}
-            placeholder="Найти сервис…"
-          />
+        <span>Сервис на карте</span>
+        <div className="service-picker map-service-picker">
+          <div className="input-with-icon">
+            <Search size={16} />
+            <input
+              role="combobox"
+              aria-label="Сервис на карте"
+              aria-expanded={mapOpen}
+              aria-controls="map-service-options"
+              autoComplete="off"
+              value={mapQuery}
+              onFocus={() => setMapOpen(true)}
+              onBlur={() => window.setTimeout(() => setMapOpen(false), 0)}
+              onChange={(event) => {
+                setMapQuery(event.target.value)
+                setMapOpen(true)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && mapOptions[0]) {
+                  event.preventDefault()
+                  showMapNode(mapOptions[0].id)
+                }
+                if (event.key === 'Escape') setMapOpen(false)
+              }}
+              placeholder="Найти на текущей карте…"
+            />
+          </div>
+          {mapOpen && (
+            <div
+              className="service-picker__options map-service-picker__options"
+              id="map-service-options"
+              role="listbox"
+            >
+              {mapOptions.map((node) => (
+                <div
+                  className={`map-service-option${node.hidden ? ' is-hidden' : ''}`}
+                  key={node.id}
+                >
+                  <button
+                    type="button"
+                    className="map-service-option__focus"
+                    role="option"
+                    aria-selected="false"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => showMapNode(node.id)}
+                  >
+                    <strong title={node.displayName}>{node.displayName}</strong>
+                    <small>
+                      {node.root
+                        ? 'Ключевой сервис'
+                        : node.hidden
+                          ? 'Скрыт · вернуть и показать'
+                          : `Уровень ${node.level} · показать`}
+                    </small>
+                  </button>
+                  {!node.root && (
+                    <button
+                      type="button"
+                      className="map-service-option__visibility"
+                      aria-label={node.hidden
+                        ? `Вернуть ${node.displayName} на карту`
+                        : `Скрыть ${node.displayName}`}
+                      title={node.hidden ? 'Вернуть на карту' : 'Скрыть с карты'}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (node.hidden) {
+                          showMapNode(node.id)
+                        } else {
+                          props.onHideMapNode(node.id)
+                          setMapOpen(false)
+                        }
+                      }}
+                    >
+                      {node.hidden ? <Eye size={15} /> : <EyeOff size={15} />}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {mapOptions.length === 0 && (
+                <span className="service-picker__empty">
+                  На текущей карте сервис не найден
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </label>
 
