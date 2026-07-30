@@ -68,8 +68,6 @@ export function radialLayout(
     })
   primaryChildrenById.forEach((children) => children.sort((left, right) => left.localeCompare(right)))
 
-  const subtreeWeights = primarySubtreeWeights(nodes, primaryChildrenById)
-  const sectors = primarySectors(root.id, primaryChildrenById, subtreeWeights)
   const angles = new Map<string, number>([[root.id, ROOT_ANGLE]])
 
   let previousRadius = 0
@@ -77,13 +75,46 @@ export function radialLayout(
   ;[...levels.entries()]
     .filter(([level]) => level > 0)
     .sort(([left], [right]) => left - right)
-    .forEach(([, items]) => {
+    .forEach(([level, items]) => {
       const currentExtent = Math.max(...items.map(nodeExtent))
       const ringClearanceRadius = previousRadius + previousExtent + currentExtent + RING_GAP
-      const peerClearanceRadius = items.length <= 1
+      if (level === 1 && items.length > DENSE_FIRST_LEVEL_THRESHOLD) {
+        const orbitCount = Math.ceil(items.length / MAX_FIRST_LEVEL_NODES_PER_ORBIT)
+        const largestOrbitSize = Math.ceil(items.length / orbitCount)
+        const firstOrbitRadius = Math.max(
+          ringClearanceRadius,
+          peerClearanceRadius(largestOrbitSize, currentExtent),
+        )
+        const orbitSpacing = currentExtent * 2 + RING_GAP
+        const orbitItems = Array.from({ length: orbitCount }, () => [] as LayoutNodeInput[])
+        items.forEach((node, index) => orbitItems[index % orbitCount].push(node))
+
+        orbitItems.forEach((nodesOnOrbit, orbitIndex) => {
+          const radius = firstOrbitRadius + orbitSpacing * orbitIndex
+          const angleOffset = orbitIndex % 2 === 0
+            ? 0
+            : Math.PI / Math.max(1, nodesOnOrbit.length)
+          nodesOnOrbit.forEach((node, index) => {
+            const angle = normalizeAngle(
+              ROOT_ANGLE + angleOffset + TAU * index / nodesOnOrbit.length,
+            )
+            angles.set(node.id, angle)
+            positions[node.id] = {
+              x: Math.cos(angle) * radius - node.width / 2,
+              y: Math.sin(angle) * radius - node.height / 2,
+            }
+          })
+        })
+
+        previousRadius = firstOrbitRadius + orbitSpacing * (orbitCount - 1)
+        previousExtent = currentExtent
+        return
+      }
+
+      const requiredPeerRadius = items.length <= 1
         ? 0
-        : (currentExtent * 2 + PEER_GAP) / (2 * Math.sin(Math.PI / items.length))
-      const radius = Math.max(ringClearanceRadius, peerClearanceRadius)
+        : peerClearanceRadius(items.length, currentExtent)
+      const radius = Math.max(ringClearanceRadius, requiredPeerRadius)
       const minimumSeparation = items.length <= 1
         ? 0
         : 2 * Math.asin(Math.min(
@@ -105,16 +136,25 @@ export function radialLayout(
         const inheritedParentAngle = primaryParentId
           ? angles.get(primaryParentId)
           : undefined
-        const sector = sectors.get(node.id)
-        let desired = sector?.center ?? ROOT_ANGLE
+        const siblingIndex = primarySiblings.indexOf(node.id)
+        const siblingOffset = primarySiblings.length <= 1 || siblingIndex < 0
+          ? 0
+          : (
+              siblingIndex - (primarySiblings.length - 1) / 2
+            ) * childFanStep(primarySiblings.length, minimumSeparation)
+        const inheritedAngle = inheritedParentAngle === undefined
+          ? ROOT_ANGLE
+          : inheritedParentAngle + siblingOffset
+        let desired = inheritedAngle
         if (parentAngles.length === 1 && primarySiblings.length === 1 && inheritedParentAngle !== undefined) {
           desired = inheritedParentAngle
         } else if (parentAngles.length) {
           desired = circularMean(
-            sector
-              ? [...parentAngles, { angle: sector.center, weight: 0.75 }]
-              : parentAngles,
-            inheritedParentAngle ?? sector?.center ?? ROOT_ANGLE,
+            [
+              ...parentAngles,
+              { angle: inheritedAngle, weight: 1.5 },
+            ],
+            inheritedAngle,
           )
         }
         return [node.id, desired]
@@ -134,63 +174,17 @@ export function radialLayout(
   return positions
 }
 
-interface PolarSector {
-  center: number
-  span: number
+function peerClearanceRadius(itemCount: number, extent: number) {
+  if (itemCount <= 1) return 0
+  return (extent * 2 + PEER_GAP) / (2 * Math.sin(Math.PI / itemCount))
 }
 
-function primarySubtreeWeights(
-  nodes: LayoutNodeInput[],
-  primaryChildrenById: Map<string, string[]>,
-) {
-  const weights = new Map<string, number>()
-  nodes
-    .slice()
-    .sort((left, right) => right.level - left.level || left.id.localeCompare(right.id))
-    .forEach((node) => {
-      const children = primaryChildrenById.get(node.id) ?? []
-      weights.set(
-        node.id,
-        Math.max(1, children.reduce((sum, childId) => sum + (weights.get(childId) ?? 1), 0)),
-      )
-    })
-  return weights
-}
-
-function primarySectors(
-  rootId: string,
-  primaryChildrenById: Map<string, string[]>,
-  subtreeWeights: Map<string, number>,
-) {
-  const sectors = new Map<string, PolarSector>()
-  const allocate = (parentId: string, parentSector: PolarSector, root = false) => {
-    const children = primaryChildrenById.get(parentId) ?? []
-    if (!children.length) return
-    if (children.length === 1) {
-      const childSector = {
-        center: root ? ROOT_ANGLE : parentSector.center,
-        span: parentSector.span,
-      }
-      sectors.set(children[0], childSector)
-      allocate(children[0], childSector)
-      return
-    }
-
-    const totalWeight = children.reduce(
-      (sum, childId) => sum + (subtreeWeights.get(childId) ?? 1),
-      0,
-    )
-    let cursor = parentSector.center - parentSector.span / 2
-    children.forEach((childId) => {
-      const span = parentSector.span * (subtreeWeights.get(childId) ?? 1) / totalWeight
-      const childSector = { center: cursor + span / 2, span }
-      sectors.set(childId, childSector)
-      cursor += span
-      allocate(childId, childSector)
-    })
-  }
-  allocate(rootId, { center: ROOT_SECTOR_CENTER, span: TAU }, true)
-  return sectors
+function childFanStep(itemCount: number, minimumSeparation: number) {
+  if (itemCount <= 1) return 0
+  return Math.max(
+    minimumSeparation,
+    Math.min(MAX_CHILD_FAN_SPAN / (itemCount - 1), minimumSeparation * 1.25),
+  )
 }
 
 function placeRingAngles(
@@ -286,6 +280,8 @@ function nodeExtent(node: LayoutNodeInput): number {
 
 const TAU = Math.PI * 2
 const ROOT_ANGLE = -Math.PI / 2
-const ROOT_SECTOR_CENTER = Math.PI / 4
 const RING_GAP = 96
 const PEER_GAP = 48
+const DENSE_FIRST_LEVEL_THRESHOLD = 24
+const MAX_FIRST_LEVEL_NODES_PER_ORBIT = 18
+const MAX_CHILD_FAN_SPAN = Math.PI / 2

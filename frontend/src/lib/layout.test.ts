@@ -145,6 +145,62 @@ describe('radialLayout', () => {
     ))
   })
 
+  it('compacts a dense first level into stable orbits when a branch is expanded', () => {
+    const firstLevel = Array.from({ length: 30 }, (_, index) => ({
+      id: `service-${String(index + 1).padStart(2, '0')}`,
+      level: 1,
+      width: 220,
+      height: 72,
+    }))
+    const children = Array.from({ length: 6 }, (_, index) => ({
+      id: `child-${String(index + 1).padStart(2, '0')}`,
+      level: 2,
+      width: 220,
+      height: 72,
+    }))
+    const baseNodes = [
+      { id: 'root', level: 0, width: 260, height: 90 },
+      ...firstLevel,
+    ]
+    const baseEdges = firstLevel.map((node, index) => ({
+      id: `root-${index}`,
+      source: 'root',
+      target: node.id,
+    }))
+    const expandedNodes = [...baseNodes, ...children]
+    const expandedEdges = [
+      ...baseEdges,
+      ...children.map((node, index) => ({
+        id: `child-${index}`,
+        source: firstLevel[0].id,
+        target: node.id,
+      })),
+    ]
+
+    const initial = radialLayout(baseNodes, baseEdges)
+    const expanded = radialLayout(expandedNodes, expandedEdges)
+
+    baseNodes.forEach((node) => {
+      expect(expanded[node.id]).toEqual(initial[node.id])
+    })
+
+    const firstLevelRadii = firstLevel.map((node) => centerRadius(node, initial[node.id]))
+    expect(new Set(firstLevelRadii.map(Math.round)).size).toBe(2)
+    expect(Math.max(...firstLevelRadii)).toBeLessThan(1_100)
+    expectNoRectangleOverlaps(firstLevel, initial)
+
+    const outerFirstLevelRadius = Math.max(...firstLevelRadii)
+    expect(children.every((node) => (
+      centerRadius(node, expanded[node.id]) > outerFirstLevelRadius
+    ))).toBe(true)
+    expect(children.every((node) => (
+      angularDistance(
+        centerAngle(node, expanded[node.id]),
+        centerAngle(firstLevel[0], expanded[firstLevel[0].id]),
+      ) < Math.PI / 2
+    ))).toBe(true)
+  })
+
   it('lays out 200 nodes within the three second MVP budget', () => {
     const nodes = Array.from({ length: 200 }, (_, index) => ({
       id: index === 0 ? 'root' : `service-${index}`,
@@ -196,6 +252,36 @@ function centerAngle(
     position.y + node.height / 2,
     position.x + node.width / 2,
   )
+}
+
+function centerRadius(
+  node: { width: number; height: number },
+  position: { x: number; y: number },
+) {
+  return Math.hypot(
+    position.x + node.width / 2,
+    position.y + node.height / 2,
+  )
+}
+
+function expectNoRectangleOverlaps(
+  nodes: Array<{ id: string; width: number; height: number }>,
+  positions: Record<string, { x: number; y: number }>,
+) {
+  const rectangles = nodes.map((node) => ({
+    id: node.id,
+    ...rectangle(node, positions[node.id]),
+  }))
+  const overlaps = rectangles.flatMap((left, leftIndex) => (
+    rectangles.slice(leftIndex + 1).flatMap((right) => {
+      const overlapWidth = Math.min(left.right, right.right) - Math.max(left.left, right.left)
+      const overlapHeight = Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top)
+      return overlapWidth > 0 && overlapHeight > 0
+        ? [`${left.id}:${right.id}`]
+        : []
+    })
+  ))
+  expect(overlaps).toEqual([])
 }
 
 function angularDistance(left: number, right: number) {

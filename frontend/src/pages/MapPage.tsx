@@ -592,7 +592,7 @@ export function MapPage() {
   ), [compactEdgeIds, edgeRouteOffsets, visualEdgeGroups, selectedEdgeId])
 
   useEffect(() => {
-    const scope = `${catalogId}|${root}`
+    const scope = `${catalogId}|${root}|${depth}|${layout}`
     if (
       !flow ||
       layoutState.pending ||
@@ -604,7 +604,7 @@ export function MapPage() {
       fittedScopeRef.current = scope
     }, 50)
     return () => window.clearTimeout(timeout)
-  }, [catalogId, flow, layoutState.pending, layoutState.positions, root])
+  }, [catalogId, depth, flow, layout, layoutState.pending, layoutState.positions, root])
 
   useEffect(() => {
     if (
@@ -883,7 +883,7 @@ export function MapPage() {
             onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
             onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
             onPaneClick={clearSelection}
-            minZoom={0.2}
+            minZoom={visibleGraphNodes.length > 24 ? 0.12 : 0.2}
             maxZoom={1.8}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#d9deea" />

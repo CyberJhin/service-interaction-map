@@ -10,16 +10,9 @@ self.onmessage = async (event: MessageEvent<LayoutRequest>) => {
     const positions = request.mode === 'RADIAL'
       ? radialLayout(request.nodes, request.edges)
       : await layeredLayout(request)
-    const largestLevel = Math.max(
-      0,
-      ...request.nodes.map((node) => request.nodes.filter((candidate) => candidate.level === node.level).length),
-    )
     const response: LayoutResponse = {
       requestId: request.requestId,
       positions,
-      warning: largestLevel > 24
-        ? 'На одном уровне много сервисов. Layered layout может быть читаемее.'
-        : undefined,
     }
     self.postMessage(response)
   } catch (error) {
