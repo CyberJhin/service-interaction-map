@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: address-service
+
+integration:
+  geo-service:
+    base-url: ${GEO_SERVICE_URL}
+    normalize: ${integration.geo-service.base-url}/api/normalize
+

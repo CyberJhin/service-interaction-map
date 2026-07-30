@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: ${SERVICE_NAME}
+  cloud:
+    stream:
+      binders:
+        rabbit:
+          type: rabbit
+      bindings:
+        audit-events-out-0:
+          destination: platform.audit.events
+          binder: rabbit
+
+integration:
+  order-service:
+    base-url: ${ORDER_SERVICE_URL}
+    create-order: ${integration.order-service.base-url}/api/orders
+  billing-service:
+    base-url: ${BILLING_SERVICE_URL}
+    create-payment: ${integration.billing-service.base-url}/api/payments
+  customer-service:
+    base-url: ${CUSTOMER_SERVICE_URL}
+    customer: ${integration.customer-service.base-url}/api/customers/{id}
+  audit-service:
+    base-url: ${AUDIT_SERVICE_URL}
+    journal: ${integration.audit-service.base-url}/api/journal
+

@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: audit-service
+  cloud:
+    stream:
+      binders:
+        rabbit:
+          type: rabbit
+      bindings:
+        audit-events-in-0:
+          destination: platform.audit.events
+          binder: rabbit
+          group: audit-service
+
+integration:
+  archive-service:
+    base-url: ${ARCHIVE_SERVICE_URL}
+    store: ${integration.archive-service.base-url}/api/archive
+

@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: inventory-service
+
+integration:
+  warehouse-service:
+    base-url: ${WAREHOUSE_SERVICE_URL}
+    stock: ${integration.warehouse-service.base-url}/api/stock/{sku}

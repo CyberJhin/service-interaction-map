@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: customer-profile-service
+
+integration:
+  application-service:
+    base-url: ${APPLICATION_SERVICE_URL}
+    preferences: ${integration.application-service.base-url}/api/preferences

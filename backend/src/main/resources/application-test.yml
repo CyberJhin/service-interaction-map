@@ -1,0 +1,6 @@
+service-map:
+  data-dir: ./build/test-data
+
+logging:
+  level:
+    root: WARN

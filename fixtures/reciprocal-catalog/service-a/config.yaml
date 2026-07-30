@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: service-a
+  cloud:
+    stream:
+      defaultBinder: rabbit
+      bindings:
+        replies-in-0:
+          destination: service-b.replies
+          group: service-a
+integration:
+  service-b:
+    base-url: ${SERVICE_B_URL}

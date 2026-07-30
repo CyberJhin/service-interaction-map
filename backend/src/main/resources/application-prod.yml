@@ -1,0 +1,13 @@
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+
+service-map:
+  cors:
+    allowed-origins: ${SERVICE_MAP_CORS_ALLOWED_ORIGINS:}
+
+logging:
+  level:
+    root: INFO
+    com.servicegraph: INFO

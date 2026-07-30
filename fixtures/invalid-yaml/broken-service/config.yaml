@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: broken-service
+integration:
+  invalid: [

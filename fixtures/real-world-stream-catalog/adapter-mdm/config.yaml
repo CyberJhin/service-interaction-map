@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: ${APPLICATION_NAME}
+  cloud:
+    stream:
+      binders:
+        rabbit_binder:
+          type: rabbit
+        input-legal-entity-kafka:
+          type: kafka
+      default-binder: rabbit_binder
+      input-bindings: customKafkaInput
+      bindings:
+        commonMessageConsumer-in-0:
+          destination: "client.cmd.clients-snapshot.0, domain.evt, application.cmd.remove-relation.0"
+          group: adapter.mdm
+        customKafkaInput:
+          binder: input-legal-entity-kafka
+          destination: vtb-integration-mdm-cs-organization-etalon

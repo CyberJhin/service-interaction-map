@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: notification-service
+  cloud:
+    stream:
+      defaultBinder: rabbit
+      bindings:
+        notifications-in-0:
+          destination: notifications.commands
+          group: notification-service
+        order-status-in-0:
+          destination: order.status
+          group: notification-service

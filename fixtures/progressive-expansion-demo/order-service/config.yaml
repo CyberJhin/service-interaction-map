@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: order-service
+  cloud:
+    stream:
+      defaultBinder: rabbit
+      bindings:
+        order-status-out-0:
+          destination: order.status
+
+integration:
+  billing-service:
+    base-url: ${BILLING_SERVICE_URL}
+    charge: ${integration.billing-service.base-url}/api/payments
+  inventory-service:
+    base-url: ${INVENTORY_SERVICE_URL}
+    reserve: ${integration.inventory-service.base-url}/api/reservations

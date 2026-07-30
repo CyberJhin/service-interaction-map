@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: application-service
+  cloud:
+    stream:
+      binders:
+        kafka:
+          type: kafka
+        rabbit:
+          type: rabbit
+      bindings:
+        audit-events-out-0:
+          destination: application.audit
+          binder: kafka
+        notifications-out-0:
+          destination: notifications.commands
+          binder: rabbit
+
+integration:
+  order-service:
+    base-url: ${ORDER_SERVICE_URL}
+    create-order: ${integration.order-service.base-url}/api/orders
+  customer-profile-service:
+    base-url: ${CUSTOMER_PROFILE_URL}
+    get-profile: ${integration.customer-profile-service.base-url}/api/profiles/{id}

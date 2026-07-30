@@ -1,0 +1,221 @@
+# Implementation status
+
+Last updated: 2026-07-28
+
+## Roadmap
+
+| Stage | Scope | Status |
+|---|---|---|
+| 1 | Backend parsing core | Complete |
+| 2 | Resolution and graph | Complete |
+| 3 | REST API and persistence | Complete |
+| 4 | Frontend foundation | Complete |
+| 5 | Layout and details | Complete |
+| 6 | Diagnostics and overrides | Complete |
+| 7 | Export and hardening | Complete |
+
+## Stage 1 acceptance checklist
+
+- [x] Kotlin/Spring Boot mono-repo backend skeleton.
+- [x] YAML is parsed as an untyped Jackson tree.
+- [x] Environment and Spring placeholders are preserved without resolution.
+- [x] A malformed YAML file is reported without aborting the whole catalog.
+- [x] Service identity uses `spring.application.name`, directory, then filename.
+- [x] Service identifiers are normalized without removing meaningful suffixes.
+- [x] REST `integration.*` extraction supports `base-url` and `baseUrl`.
+- [x] Endpoint templates are retained as details with provenance.
+- [x] Stream binding extraction supports direction suffixes, aliases, and group inference.
+- [x] Binder registry and default binder inference are supported.
+- [x] Fixture contains producer and consumer bindings for one destination.
+- [x] Debug JSON output is available through an application property.
+- [x] Core unit tests pass.
+- [x] Multiple config files in one service directory are diagnosed.
+- [ ] YAML source line and column provenance (non-blocking for MVP).
+- [x] Stage 1 fixture matrix covers invalid YAML, duplicate IDs, multiple configs,
+  unsupported YAML shape, producer/consumer matching, ambiguity, broker conflict,
+  and cycles.
+
+## Stage 2 acceptance checklist
+
+- [x] REST resolution follows exact ID, alias, normalization, similarity, unresolved.
+- [x] Similar candidates remain ambiguous rather than being selected silently.
+- [x] Unresolved REST dependencies remain graph nodes with diagnostics.
+- [x] Destination matching uses exact trimmed values.
+- [x] One producer creates one technical candidate per consumer.
+- [x] Missing producer/consumer and unknown direction are diagnosed.
+- [x] Conflicting known brokers prevent automatic relation creation.
+- [x] A known broker can supplement an unknown side with reduced confidence.
+- [x] Self-relations are preserved, diagnosed, and hidden by default in queries.
+- [x] Technical interactions aggregate by directed service pair.
+- [x] Relation IDs are stable for identical service pairs.
+- [x] BFS supports OUTGOING, INCOMING, BOTH, cycles, and minimum levels.
+- [x] Depth, protocol, unresolved, self-loop, and search filters are supported.
+- [x] Graphs over 300 visible nodes receive `GRAPH_TOO_LARGE`.
+- [x] Stage 2 unit and fixture integration tests pass.
+
+## Stage 3 acceptance checklist
+
+- [x] Multipart ZIP import is available at `POST /api/v1/catalogs`.
+- [x] Synchronous import returns `201 Created` with a `READY` catalog.
+- [x] ZIP traversal, absolute paths, depth, file count, expanded size, and
+  compression ratio are limited.
+- [x] Uploaded filenames are ignored and ZIP entries are materialized only as
+  regular files.
+- [x] A single wrapper directory in an uploaded ZIP is detected automatically.
+- [x] Catalog status and import summary are persisted.
+- [x] Services support listing, search, and detail queries.
+- [x] Graph API supports root, depth, direction, protocol, unresolved, and
+  self-loop parameters.
+- [x] Relation details and filtered diagnostics endpoints are available.
+- [x] Alias updates persist and rebuild the graph without another upload.
+- [x] Current graph view exports as normalized JSON.
+- [x] Catalog deletion removes its local storage.
+- [x] State is atomically written to `data/catalogs/<catalogId>/`.
+- [x] `source.zip`, normalized catalog, diagnostics, aliases, and overrides
+  files are created.
+- [x] RFC 7807 error responses include a stable application error code.
+- [x] OpenAPI is exposed at `/api-docs` and Swagger UI at `/swagger-ui.html`.
+- [x] Actuator health, info, and metrics endpoints are enabled.
+- [x] Requests receive `X-Request-ID`; imports add catalog ID to MDC.
+- [x] Upload-to-graph integration tests pass.
+
+## Stage 4 acceptance checklist
+
+- [x] React 19, strict TypeScript, and Vite frontend created.
+- [x] React Router implements upload, map, services, diagnostics, and settings routes.
+- [x] TanStack Query owns catalog, services, graph, and diagnostics server state.
+- [x] Zustand owns node/edge selection, sidebar, layout, and minimap UI state.
+- [x] ZIP drag-and-drop upload handles loading and RFC 7807 errors.
+- [x] Successful import selects an initial root and opens the map.
+- [x] API client covers import, status, services, graph, relation, and diagnostics.
+- [x] Map filters serialize root, depth, direction, protocols, search, and layout in URL.
+- [x] React Flow renders accessible HTML service cards and directed protocol edges.
+- [x] Root service, unresolved service, selected state, and warnings are visually distinct.
+- [x] Toolbar supports root, depth, direction, protocols, layout, search, fit, and reset.
+- [x] Double-clicking a service changes the root without uploading again.
+- [x] Basic details panel opens for selected services and relations.
+- [x] Services and diagnostics screens use live API data.
+- [x] Desktop, compact desktop, tablet, and mobile shell styles are included.
+- [x] Design tokens cover spacing, radii, shadows, neutrals, and protocol colors.
+- [x] Keyboard focus and accessible labels are present on primary controls.
+- [x] Component and deterministic layout tests pass.
+- [x] Strict TypeScript production build succeeds.
+
+## Stage 5 acceptance checklist
+
+- [x] Layout calculation runs in a dedicated Web Worker.
+- [x] Layered layout uses ELK with splines, node/layer spacing, crossing
+  minimization, and a deterministic random seed.
+- [x] Layered direction reacts to OUTGOING and INCOMING graph direction.
+- [x] Radial layout groups nodes by BFS level.
+- [x] Radial peers are sorted by barycenter against the previous level.
+- [x] Multiple deterministic iterations reduce unstable ordering.
+- [x] Card dimensions and crowded-level circumference are included in radial spacing.
+- [x] Crowded radial levels display a layered-layout recommendation.
+- [x] Identical graph queries produce stable positions.
+- [x] Layout progress and ELK fallback states are visible without blocking the UI.
+- [x] Service details show IDs, source YAML, relation counts, protocols, and diagnostics.
+- [x] Service actions support making the node root and showing only its neighbors.
+- [x] Relation details group REST, endpoints, messaging, provenance, and diagnostics.
+- [x] Messaging relation details retain producer/consumer group and binder metadata.
+- [x] Hovering nodes highlights neighbors and dims unrelated nodes/edges.
+- [x] Hovering an edge highlights its source and target.
+- [x] Escape and pane click close the details panel.
+- [x] Layout and details component tests pass.
+- [x] Frontend production build and backend regression tests pass.
+
+## Stage 6 acceptance checklist
+
+- [x] Binding overrides are immutable domain values stored separately from raw YAML.
+- [x] Direction and broker overrides are applied above automatic inference.
+- [x] Resolved unknown-direction/broker diagnostics are removed after rebuild.
+- [x] Aliases and binding overrides persist in normalized catalog state and YAML files.
+- [x] Settings API returns aliases, source-of-use, bindings, inference, and overrides.
+- [x] Alias update and delete operations rebuild the graph.
+- [x] Binding override update and delete operations rebuild the graph.
+- [x] Unknown services, aliases, and bindings return RFC 7807 errors.
+- [x] Settings screen provides working alias creation, editing, and deletion.
+- [x] Settings screen lists binding destination, inferred values, and manual values.
+- [x] Every settings mutation asks for confirmation before rebuild.
+- [x] Diagnostics filters cover severity, code, service, and unresolved-only.
+- [x] Diagnostics table shows severity, code, service, target/destination, source, and action.
+- [x] Unresolved and ambiguous REST diagnostics can create aliases in context.
+- [x] Unknown binding direction/broker diagnostics can create overrides in context.
+- [x] Query caches for graph, status, diagnostics, settings, and details invalidate after rebuild.
+- [x] Upload-to-override integration test proves a relation appears without re-upload.
+- [x] Settings and diagnostic action component tests pass.
+
+## Stage 7 acceptance checklist
+
+- [x] The current map viewport exports to PNG at 1× or 2× scale.
+- [x] PNG export supports a white or transparent background.
+- [x] Browser controls, minimap, detail panel, and transient states are excluded
+  from image exports.
+- [x] PNG and SVG exports can include an optional title and protocol legend.
+- [x] SVG export retains browser-rendered text in a vector container.
+- [x] Normalized JSON export is served by the backend for the active graph query.
+- [x] Route-level lazy loading separates map, editors, lists, and upload bundles.
+- [x] ELK calculation remains isolated in a Web Worker with visible progress.
+- [x] A 500-service, 2,000-relation graph query is covered by a 300 ms timeout test.
+- [x] A 200-node radial layout is covered by the three second MVP budget.
+- [x] ZIP security tests cover traversal, absolute paths, depth, file count,
+  expanded size, and compression ratio.
+- [x] CORS uses an explicit, configurable origin allow-list.
+- [x] Production nginx adds CSP, frame, content-type, referrer, and permissions headers.
+- [x] Production backend logs are structured JSON with request and catalog MDC.
+- [x] Local, test, and production Spring profiles are provided.
+- [x] Backend and frontend multi-stage Docker images build successfully.
+- [x] The backend image runs as an unprivileged user and exposes a readiness probe.
+- [x] Docker Compose provides health-gated startup and persistent catalog storage.
+- [x] Playwright covers ZIP upload, graph filters, relation details, and export UI.
+- [x] Visual regression covers 1280×800, 1440×900, and 1920×1080.
+- [x] Export and production-boundary decisions are recorded in ADR 0007.
+
+## Verification
+
+`gradlew.bat :backend:cleanTest :backend:test` passed on 2026-07-27 with
+Java 21: 36 tests, 11 suites, 0 failures.
+
+`npm.cmd test` passed on 2026-07-27: 5 tests, 2 files, 0 failures.
+
+`npm.cmd run build` passed on 2026-07-27 with a production Vite bundle.
+
+Stage 5 verification on 2026-07-27:
+
+- backend: 36 tests, 0 failures, `bootJar` built;
+- frontend: 6 tests in 3 files, 0 failures;
+- strict TypeScript and Vite worker production build passed.
+
+Stage 6 verification on 2026-07-28:
+
+- backend: 37 tests, 0 failures;
+- frontend: 8 tests in 4 files, 0 failures;
+- strict TypeScript and Vite production build passed.
+
+Stage 7 verification on 2026-07-28:
+
+- backend: 41 tests in 12 suites, 0 failures; production `app.jar` built;
+- frontend: 11 tests in 5 files, 0 failures;
+- ESLint: 0 errors and 0 warnings across application, tests, and e2e sources;
+- Playwright: 4 scenarios, 0 failures, including radial and layered worker checks
+  plus 3 visual baselines;
+- strict TypeScript and Vite production build passed;
+- `docker compose config` passed;
+- backend and frontend production images built successfully from clean Linux images;
+- running Compose stack reported backend `Healthy`, nginx returned `200`, and
+  `/actuator/health` through the frontend proxy returned `UP`;
+- CSP and the remaining nginx security headers were verified on the live response.
+
+## MVP acceptance summary
+
+The implementation covers the staged MVP scope from parsing and explicit
+diagnostics through resolution, aggregated relations, BFS graph queries,
+persistence, interactive visualization, correction workflows, export, and
+self-hosted production packaging. YAML source line/column provenance remains
+the only explicitly non-blocking Stage 1 item.
+
+`npm ci` reported seven high-severity advisories in the complete frontend
+build dependency tree. A detailed remote `npm audit` was not submitted
+automatically because it uploads the dependency inventory. The final nginx
+image contains only compiled static assets, not `node_modules`; advisory
+triage still remains a recommended supply-chain follow-up.

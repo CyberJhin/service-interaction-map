@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: email-service
+  cloud:
+    stream:
+      defaultBinder: rabbit
+      bindings:
+        emails-in-0:
+          destination: email.commands
+          group: email-service

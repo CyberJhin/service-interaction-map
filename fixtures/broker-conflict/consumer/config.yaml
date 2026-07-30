@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: consumer
+  cloud:
+    stream:
+      defaultBinder: rabbit
+      bindings:
+        events-in-0:
+          destination: shared.events
+          group: consumer

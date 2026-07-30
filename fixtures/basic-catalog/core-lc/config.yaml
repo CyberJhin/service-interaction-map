@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: core-lc
+  cloud:
+    function:
+      definition: opsnextEventReceiver;documentDossierV2
+    stream:
+      defaultBinder: kafka-main
+      binders:
+        kafka-main:
+          type: kafka
+        rabbit:
+          type: rabbit
+      bindings:
+        opsnextEventReceiver-in-0:
+          destination: application.evt.create-upzo-task-result.0
+          group: core-lc
+        sendEmails:
+          destination: emails.cmd.messages.0
+          binder: rabbit
+          content-type: application/json
+        documentDossierV2-out-0:
+          destination: application.cmd.dose-publish.1
+          content-type: application/json
+integration:
+  it-ecm-adapter:
+    base-url: ${INTNEW_IT_ECM_ADAPTER_BASE_URL}
+    save-file: ${integration.it-ecm-adapter.base-url}/ecm-uploads
+    get-file: ${integration.it-ecm-adapter.base-url}/ecm-downloads/{id}
+  it-dose-adapter:
+    baseUrl: ${INTNEW_IT_DOSE_ADAPTER_BASE_URL}
+    upload: /upload

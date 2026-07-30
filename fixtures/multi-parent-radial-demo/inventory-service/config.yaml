@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: inventory-service
+  cloud:
+    stream:
+      binders:
+        kafka:
+          type: kafka
+      bindings:
+        inventory-commands-in-0:
+          destination: inventory.commands
+          binder: kafka
+          group: inventory-service
+
+integration:
+  warehouse-service:
+    base-url: ${WAREHOUSE_SERVICE_URL}
+    stock: ${integration.warehouse-service.base-url}/api/stock/{sku}
+

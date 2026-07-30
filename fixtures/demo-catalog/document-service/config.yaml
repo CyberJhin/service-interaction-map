@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: document-service
+  cloud:
+    stream:
+      defaultBinder: kafka
+      bindings:
+        application-events-in-0:
+          destination: application.events
+          group: documents

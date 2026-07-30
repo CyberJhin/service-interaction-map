@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: ${SERVICE_NAME}
+  cloud:
+    stream:
+      binders:
+        rabbit_binder:
+          type: rabbit
+        output-kafka:
+          type: kafka
+      default-binder: rabbit_binder
+      output-bindings: rabbitSnapshotProducer;rabbitDomainProducer;kafkaOrganizationProducer
+      bindings:
+        rabbitSnapshotProducer:
+          destination: client.cmd.clients-snapshot.0
+        rabbitDomainProducer:
+          destination: domain.evt
+        kafkaOrganizationProducer:
+          binder: output-kafka
+          destination: vtb-integration-mdm-cs-organization-etalon

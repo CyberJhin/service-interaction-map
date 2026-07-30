@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: audit-service
+  cloud:
+    stream:
+      defaultBinder: kafka
+      bindings:
+        audit-events-in-0:
+          destination: application.audit
+          group: audit-service

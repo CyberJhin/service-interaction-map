@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: service-c
+integration:
+  service-a:
+    base-url: ${SERVICE_A_URL}

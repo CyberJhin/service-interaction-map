@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: consumer
+integration:
+  it-document:
+    base-url: ${DOCUMENT_URL}

@@ -1,0 +1,78 @@
+package com.servicegraph.web.error
+
+import com.servicegraph.catalog.exception.CatalogImportException
+import com.servicegraph.catalog.exception.CatalogNotFoundException
+import com.servicegraph.catalog.exception.CatalogNotReadyException
+import com.servicegraph.catalog.exception.UnknownAliasException
+import com.servicegraph.catalog.exception.UnknownBindingException
+import com.servicegraph.catalog.exception.UnknownServiceException
+import com.servicegraph.parsing.archive.InvalidArchiveException
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
+import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.server.ResponseStatusException
+import java.net.URI
+
+@RestControllerAdvice
+class ApiExceptionHandler {
+    @ExceptionHandler(CatalogNotFoundException::class)
+    fun notFound(error: CatalogNotFoundException, request: HttpServletRequest) =
+        problem(HttpStatus.NOT_FOUND, "CATALOG_NOT_FOUND", error.message.orEmpty(), request)
+
+    @ExceptionHandler(
+        UnknownServiceException::class,
+        UnknownBindingException::class,
+        UnknownAliasException::class,
+        NoSuchElementException::class,
+    )
+    fun serviceNotFound(error: RuntimeException, request: HttpServletRequest) =
+        problem(HttpStatus.NOT_FOUND, "SERVICE_NOT_FOUND", error.message.orEmpty(), request)
+
+    @ExceptionHandler(CatalogNotReadyException::class)
+    fun notReady(error: CatalogNotReadyException, request: HttpServletRequest) =
+        problem(HttpStatus.CONFLICT, "CATALOG_NOT_READY", error.message.orEmpty(), request)
+
+    @ExceptionHandler(InvalidArchiveException::class)
+    fun invalidArchive(error: InvalidArchiveException, request: HttpServletRequest) =
+        problem(HttpStatus.UNPROCESSABLE_ENTITY, error.code, error.message.orEmpty(), request)
+
+    @ExceptionHandler(CatalogImportException::class)
+    fun invalidCatalog(error: CatalogImportException, request: HttpServletRequest) =
+        problem(HttpStatus.UNPROCESSABLE_ENTITY, error.code, error.message.orEmpty(), request)
+
+    @ExceptionHandler(
+        IllegalArgumentException::class,
+        MethodArgumentNotValidException::class,
+    )
+    fun badRequest(error: Exception, request: HttpServletRequest) =
+        problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", error.message.orEmpty(), request)
+
+    @ExceptionHandler(MaxUploadSizeExceededException::class)
+    fun tooLarge(error: MaxUploadSizeExceededException, request: HttpServletRequest) =
+        problem(HttpStatus.PAYLOAD_TOO_LARGE, "ARCHIVE_TOO_LARGE", error.message.orEmpty(), request)
+
+    @ExceptionHandler(ResponseStatusException::class)
+    fun responseStatus(error: ResponseStatusException, request: HttpServletRequest) =
+        problem(
+            HttpStatus.valueOf(error.statusCode.value()),
+            "RESOURCE_NOT_FOUND",
+            error.reason ?: error.message,
+            request,
+        )
+
+    private fun problem(
+        status: HttpStatus,
+        code: String,
+        detail: String,
+        request: HttpServletRequest,
+    ): ProblemDetail = ProblemDetail.forStatusAndDetail(status, detail).apply {
+        title = status.reasonPhrase
+        type = URI.create("https://service-map/errors/${code.lowercase().replace('_', '-')}")
+        instance = URI.create(request.requestURI)
+        setProperty("code", code)
+    }
+}

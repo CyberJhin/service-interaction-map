@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: order-service
+  cloud:
+    stream:
+      binders:
+        kafka:
+          type: kafka
+      bindings:
+        inventory-commands-out-0:
+          destination: inventory.commands
+          binder: kafka
+
+integration:
+  inventory-service:
+    base-url: ${INVENTORY_SERVICE_URL}
+    reserve: ${integration.inventory-service.base-url}/api/reservations
+  risk-service:
+    base-url: ${RISK_SERVICE_URL}
+    check: ${integration.risk-service.base-url}/api/checks
+

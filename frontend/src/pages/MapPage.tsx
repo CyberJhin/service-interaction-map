@@ -1,0 +1,1071 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  MarkerType,
+  MiniMap,
+  ReactFlow,
+  type ReactFlowInstance,
+} from '@xyflow/react'
+import {
+  CheckCircle2,
+  CircleAlert,
+  Download,
+  Info,
+  LoaderCircle,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { AppShell } from '../components/AppShell'
+import { DetailsPanel } from '../components/DetailsPanel'
+import { ExportDialog } from '../components/ExportDialog'
+import { MapToolbar } from '../components/MapToolbar'
+import {
+  ProtocolEdge,
+  type ProtocolFlowEdge,
+} from '../components/ProtocolEdge'
+import {
+  ServiceNode,
+  type ServiceFlowNode,
+} from '../components/ServiceNode'
+import { api } from '../lib/api'
+import { calculateEdgeRouteOffsets } from '../lib/edgeRouting'
+import { denseVisualEdgeIds, groupGraphEdges } from '../lib/edgeGroups'
+import {
+  analyzeExplorationGraph,
+  parseExpandedServiceIds,
+  type ExpansionContributionStatus,
+} from '../lib/explorationGraph'
+import { serviceNodeDimensions } from '../lib/nodeDimensions'
+import { relationStrokeColor } from '../lib/protocolColors'
+import { useGraphLayout } from '../hooks/useGraphLayout'
+import { useUiStore } from '../state/ui'
+import type {
+  GraphDirection,
+  GraphResponse,
+  LayoutMode,
+  RelationProtocol,
+} from '../types/api'
+
+const nodeTypes = { service: ServiceNode }
+const edgeTypes = { protocol: ProtocolEdge }
+const defaultProtocols: RelationProtocol[] = ['REST', 'KAFKA', 'RABBITMQ', 'MESSAGING']
+type HoverTarget =
+  | { kind: 'node'; id: string }
+  | { kind: 'edge'; id: string }
+  | null
+interface PendingGraphAction {
+  action: 'expand' | 'collapse'
+  serviceId: string
+  displayName: string
+  scope: string
+  visibleNodeIds: Set<string>
+  visibleEdgeIds: Set<string>
+}
+interface GraphLoadFailure {
+  serviceId: string
+  error: Error
+}
+interface GraphLoadResult {
+  responses: GraphResponse[]
+  failures: GraphLoadFailure[]
+}
+interface MapNoticeState {
+  type: 'progress' | 'success' | 'info' | 'error'
+  title: string
+  message?: string
+}
+
+export function MapPage() {
+  const { catalogId = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const [flow, setFlow] = useState<ReactFlowInstance<ServiceFlowNode, ProtocolFlowEdge> | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [pendingActions, setPendingActions] = useState<Record<string, PendingGraphAction>>({})
+  const [exhaustedServiceIds, setExhaustedServiceIds] = useState<Set<string>>(new Set())
+  const [optimisticExpandedParam, setOptimisticExpandedParam] = useState<string | null>(null)
+  const [fitRequest, setFitRequest] = useState(0)
+  const [notice, setNotice] = useState<MapNoticeState | null>(null)
+  const mapCaptureRef = useRef<HTMLDivElement>(null)
+  const hoverTargetRef = useRef<HoverTarget>(null)
+  const fittedScopeRef = useRef('')
+  const lastGoodGraphRef = useRef<{ root: string; graph: GraphResponse } | null>(null)
+  const selectedNodeId = useUiStore((state) => state.selectedNodeId)
+  const selectedEdgeId = useUiStore((state) => state.selectedEdgeId)
+  const selectNode = useUiStore((state) => state.selectNode)
+  const selectEdge = useUiStore((state) => state.selectEdge)
+  const clearSelection = useUiStore((state) => state.clearSelection)
+  const minimapVisible = useUiStore((state) => state.minimapVisible)
+
+  const root = params.get('root') ?? ''
+  const depth = clamp(Number(params.get('depth') ?? 1), 1, 5)
+  const direction = parseDirection(params.get('direction'))
+  const protocols = parseProtocols(params.get('protocols'))
+  const protocolsKey = protocols.join(',')
+  const layout = parseLayout(params.get('layout'))
+  const search = params.get('search') ?? ''
+  const hiddenParam = params.get('hidden') ?? ''
+  const expandedParam = params.get('expanded') ?? ''
+  const currentExpandedParam = optimisticExpandedParam ?? expandedParam
+  const explorationScope = [
+    catalogId,
+    root,
+    depth,
+    direction,
+    protocolsKey,
+    search,
+    hiddenParam,
+  ].join('|')
+  const requestedExpandedNodeIds = useMemo(
+    () => parseExpandedServiceIds(currentExpandedParam, root),
+    [currentExpandedParam, root],
+  )
+  const hiddenNodeIds = useMemo(() => new Set(
+    hiddenParam.split(',').map((value) => value.trim()).filter(Boolean),
+  ), [hiddenParam])
+  const updateParams = useCallback((values: Record<string, string>, replace = false) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
+      return next
+    }, { replace })
+  }, [setParams])
+
+  const servicesQuery = useQuery({
+    queryKey: ['services', catalogId],
+    queryFn: () => api.services(catalogId),
+    enabled: Boolean(catalogId),
+  })
+
+  useEffect(() => {
+    if (!root && servicesQuery.data?.length) {
+      updateParams({ root: servicesQuery.data.find((service) => service.resolved)?.id ?? '' }, true)
+    }
+  }, [root, servicesQuery.data, updateParams])
+
+  const expandedNodeIds = useMemo(() => {
+    if (depth !== 1 || !servicesQuery.data) return []
+    const expandableIds = new Set(
+      servicesQuery.data.filter((service) => service.resolved).map((service) => service.id),
+    )
+    return requestedExpandedNodeIds.filter((id) => expandableIds.has(id))
+  }, [depth, requestedExpandedNodeIds, servicesQuery.data])
+  const explorationRoots = useMemo(
+    () => root ? [root, ...expandedNodeIds] : [],
+    [expandedNodeIds, root],
+  )
+  const graphQuery = useQuery<GraphLoadResult>({
+    queryKey: [
+      'exploration-graph',
+      catalogId,
+      root,
+      depth,
+      direction,
+      protocolsKey,
+      search,
+      expandedNodeIds.join(','),
+    ],
+    queryFn: async ({ signal }) => {
+      const results = await Promise.allSettled(
+        explorationRoots.map((queryRoot) => api.graph(catalogId, {
+          root: queryRoot,
+          depth: queryRoot === root ? depth : 1,
+          direction,
+          protocols,
+          search,
+        }, signal)),
+      )
+      const primary = results[0]
+      if (primary?.status === 'rejected') throw asError(primary.reason)
+      const responses: GraphResponse[] = []
+      const failures: GraphLoadFailure[] = []
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          responses.push(result.value)
+        } else {
+          failures.push({
+            serviceId: explorationRoots[index],
+            error: asError(result.reason),
+          })
+        }
+      })
+      return { responses, failures }
+    },
+    enabled: Boolean(catalogId && root),
+    placeholderData: (previous) => (
+      previous?.responses.some((response) => response.rootServiceId === root)
+        ? previous
+        : undefined
+    ),
+  })
+  const explorationAnalysis = useMemo(
+    () => analyzeExplorationGraph(
+      root,
+      graphQuery.data?.responses ?? [],
+      expandedNodeIds,
+    ),
+    [expandedNodeIds, graphQuery.data?.responses, root],
+  )
+  const effectiveExpandedNodeIds = explorationAnalysis.acceptedExpansionIds
+  const queriedGraphData = explorationAnalysis.graph
+  const graphData = queriedGraphData
+    ?? (lastGoodGraphRef.current?.root === root ? lastGoodGraphRef.current.graph : undefined)
+  const graphIsPending = graphQuery.isPending && !graphData
+  const graphError = graphQuery.error
+
+  useEffect(() => {
+    setPendingActions({})
+    setExhaustedServiceIds(new Set())
+    setOptimisticExpandedParam(null)
+    setNotice((current) => current?.type === 'progress' ? null : current)
+  }, [explorationScope])
+
+  useEffect(() => {
+    if (
+      optimisticExpandedParam !== null
+      && optimisticExpandedParam === expandedParam
+    ) {
+      setOptimisticExpandedParam(null)
+    }
+  }, [expandedParam, optimisticExpandedParam])
+
+  useEffect(() => {
+    if (!queriedGraphData || graphQuery.isPlaceholderData) return
+    lastGoodGraphRef.current = { root, graph: queriedGraphData }
+  }, [graphQuery.isPlaceholderData, queriedGraphData, root])
+
+  useEffect(() => {
+    if (!servicesQuery.data || depth !== 1) return
+    const normalized = expandedNodeIds.join(',')
+    if (normalized !== expandedParam) {
+      setOptimisticExpandedParam(normalized)
+      updateParams({ expanded: normalized }, true)
+    }
+  }, [depth, expandedNodeIds, expandedParam, servicesQuery.data, updateParams])
+  const statusQuery = useQuery({
+    queryKey: ['catalog-status', catalogId],
+    queryFn: () => api.status(catalogId),
+  })
+  const graphViewSource = useMemo(
+    () => ({ data: graphData, protocolsKey }),
+    [graphData, protocolsKey],
+  )
+  const jsonExportUrl = root
+    ? `/api/v1/catalogs/${catalogId}/graph/export.json?root=${encodeURIComponent(root)}&depth=${depth}&direction=${direction}&protocols=${protocols.join(',')}`
+    : '#'
+
+  const visibleGraph = useMemo(() => {
+    const candidateEdges = graphViewSource.data?.edges.filter(
+      (edge) => !hiddenNodeIds.has(edge.source) && !hiddenNodeIds.has(edge.target),
+    ) ?? []
+    const reachable = new Set<string>(root && !hiddenNodeIds.has(root) ? [root] : [])
+    let changed = true
+    while (changed) {
+      changed = false
+      candidateEdges.forEach((edge) => {
+        if (reachable.has(edge.source) && !reachable.has(edge.target)) {
+          reachable.add(edge.target)
+          changed = true
+        }
+        if (reachable.has(edge.target) && !reachable.has(edge.source)) {
+          reachable.add(edge.source)
+          changed = true
+        }
+      })
+    }
+    return {
+      nodes: graphViewSource.data?.nodes.filter(
+        (node) => !hiddenNodeIds.has(node.id) && reachable.has(node.id),
+      ) ?? [],
+      edges: candidateEdges.filter(
+        (edge) => reachable.has(edge.source) && reachable.has(edge.target),
+      ),
+    }
+  }, [graphViewSource, hiddenNodeIds, root])
+  const visibleGraphNodes = visibleGraph.nodes
+  const visibleGraphEdges = visibleGraph.edges
+
+  useEffect(() => {
+    if (!notice || notice.type === 'progress') return
+    const timeout = window.setTimeout(() => setNotice(null), 8_000)
+    return () => window.clearTimeout(timeout)
+  }, [notice])
+
+  useEffect(() => {
+    if (
+      graphQuery.isFetching
+      || graphQuery.isPlaceholderData
+      || !graphQuery.data
+      || Object.keys(pendingActions).length === 0
+    ) return
+
+    const completedActions = Object.values(pendingActions)
+      .filter((action) => (
+        action.scope === explorationScope
+        && (
+          action.action === 'expand'
+            ? expandedNodeIds.includes(action.serviceId)
+            : !expandedNodeIds.includes(action.serviceId)
+        )
+      ))
+    const staleActionIds = Object.values(pendingActions)
+      .filter((action) => action.scope !== explorationScope)
+      .map((action) => action.serviceId)
+    const notices: MapNoticeState[] = []
+    const exhaustedIds: string[] = []
+    let shouldFitExpandedNodes = false
+
+    completedActions.forEach((action) => {
+      const failure = graphQuery.data.failures.find(
+        (candidate) => candidate.serviceId === action.serviceId,
+      )
+      if (failure) {
+        notices.push({
+          type: 'error',
+          title: `Не удалось раскрыть ${action.displayName}`,
+          message: 'Остальная карта сохранена. Повторите попытку.',
+        })
+        return
+      }
+
+      if (action.action === 'expand') {
+        const contribution = explorationAnalysis.contributions[action.serviceId]
+        const status = contribution?.status ?? 'MISSING'
+        const visibleNodeIds = new Set(visibleGraphNodes.map((node) => node.id))
+        const visibleEdgeIds = new Set(visibleGraphEdges.map((edge) => edge.id))
+        const addedNodes = contribution?.addedNodeIds.filter(
+          (id) => visibleNodeIds.has(id),
+        ).length ?? 0
+        const addedEdges = contribution?.addedEdgeIds.filter(
+          (id) => visibleEdgeIds.has(id),
+        ).length ?? 0
+        notices.push(expansionNotice(action.displayName, status, addedNodes, addedEdges))
+        if (status === 'ADDED' && addedNodes > 0) shouldFitExpandedNodes = true
+        if (status === 'NO_RELATIONS' || status === 'ALREADY_VISIBLE') {
+          exhaustedIds.push(action.serviceId)
+        }
+        return
+      }
+
+      const removedNodes = [...action.visibleNodeIds].filter(
+        (id) => !visibleGraphNodes.some((node) => node.id === id),
+      ).length
+      const removedEdges = [...action.visibleEdgeIds].filter(
+        (id) => !visibleGraphEdges.some((edge) => edge.id === id),
+      ).length
+      notices.push(collapseNotice(action.displayName, removedNodes, removedEdges))
+    })
+
+    const completedIds = new Set([
+      ...completedActions.map((action) => action.serviceId),
+      ...staleActionIds,
+    ])
+    setPendingActions((current) => Object.fromEntries(
+      Object.entries(current).filter(([serviceId]) => !completedIds.has(serviceId)),
+    ))
+    if (exhaustedIds.length) {
+      setExhaustedServiceIds((current) => new Set([...current, ...exhaustedIds]))
+    }
+    if (shouldFitExpandedNodes) setFitRequest((current) => current + 1)
+    if (notices.length === 1) {
+      setNotice(notices[0])
+    } else if (notices.length > 1) {
+      setNotice({
+        type: notices.some((item) => item.type === 'error') ? 'error' : 'success',
+        title: 'Карта обновлена',
+        message: notices.map((item) => item.title).join(' · '),
+      })
+    }
+  }, [
+    explorationAnalysis.contributions,
+    explorationScope,
+    expandedNodeIds,
+    graphQuery.data,
+    graphQuery.isFetching,
+    graphQuery.isPlaceholderData,
+    pendingActions,
+    visibleGraphEdges,
+    visibleGraphNodes,
+  ])
+
+  useEffect(() => {
+    if (
+      graphQuery.isFetching
+      || graphQuery.isPlaceholderData
+      || !graphQuery.data
+    ) return
+    const visibleNodeIds = new Set(visibleGraphNodes.map((node) => node.id))
+    const acceptedIds = new Set(
+      effectiveExpandedNodeIds.filter((id) => visibleNodeIds.has(id)),
+    )
+    const normalized = expandedNodeIds
+      .filter((id) => acceptedIds.has(id) || Boolean(pendingActions[id]))
+      .join(',')
+    if (normalized !== expandedParam) {
+      setOptimisticExpandedParam(normalized)
+      updateParams({ expanded: normalized }, true)
+    }
+  }, [
+    effectiveExpandedNodeIds,
+    expandedNodeIds,
+    expandedParam,
+    graphQuery.data,
+    graphQuery.isFetching,
+    graphQuery.isPlaceholderData,
+    pendingActions,
+    updateParams,
+    visibleGraphNodes,
+  ])
+
+  useEffect(() => {
+    if (graphQuery.isFetching || graphQuery.isPlaceholderData) return
+    const visibleNodeIds = new Set(visibleGraphNodes.map((node) => node.id))
+    const visibleEdgeIds = new Set(
+      groupGraphEdges(visibleGraphEdges).map((edge) => edge.id),
+    )
+    if (
+      (selectedNodeId && !visibleNodeIds.has(selectedNodeId))
+      || (selectedEdgeId && !visibleEdgeIds.has(selectedEdgeId))
+    ) {
+      clearSelection()
+    }
+  }, [
+    clearSelection,
+    graphQuery.isFetching,
+    graphQuery.isPlaceholderData,
+    selectedEdgeId,
+    selectedNodeId,
+    visibleGraphEdges,
+    visibleGraphNodes,
+  ])
+
+  const visualEdgeGroups = useMemo(
+    () => groupGraphEdges(visibleGraphEdges),
+    [visibleGraphEdges],
+  )
+  const compactEdgeIds = useMemo(
+    () => denseVisualEdgeIds(visualEdgeGroups),
+    [visualEdgeGroups],
+  )
+  const hiddenNodes = useMemo(
+    () => [...hiddenNodeIds].map((id) => {
+      const node = graphData?.nodes.find((candidate) => candidate.id === id)
+      return { id, displayName: node?.displayName ?? id }
+    }),
+    [graphData, hiddenNodeIds],
+  )
+  const expandedNodes = useMemo(
+    () => effectiveExpandedNodeIds.map((id) => {
+      const service = servicesQuery.data?.find((candidate) => candidate.id === id)
+      return { id, displayName: service?.displayName ?? id }
+    }),
+    [effectiveExpandedNodeIds, servicesQuery.data],
+  )
+  const nodeDimensions = useMemo(() => new Map(
+    visibleGraphNodes.map((node) => {
+      const external = Boolean(externalMessagingProtocol(node.id))
+      return [
+        node.id,
+        serviceNodeDimensions({
+          label: node.displayName,
+          root: node.id === root,
+          external,
+          warnings: node.diagnosticCounts.warning + node.diagnosticCounts.error,
+        }),
+      ]
+    }),
+  ), [visibleGraphNodes, root])
+  const layoutNodes = useMemo(() => visibleGraphNodes.map((node) => ({
+    id: node.id,
+    level: node.level,
+    width: nodeDimensions.get(node.id)?.width ?? 220,
+    height: nodeDimensions.get(node.id)?.height ?? 72,
+  })), [nodeDimensions, visibleGraphNodes])
+  const layoutEdges = useMemo(() => visualEdgeGroups.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+  })), [visualEdgeGroups])
+  const layoutState = useGraphLayout(layoutNodes, layoutEdges, layout, direction)
+  const edgeRouteOffsets = useMemo(() => {
+    if (layoutState.pending) return {}
+    const routingNodes = visibleGraphNodes.flatMap((node) => {
+      const position = layoutState.positions[node.id]
+      const dimensions = nodeDimensions.get(node.id)
+      if (!position || !dimensions) return []
+      return [{
+        id: node.id,
+        x: position.x,
+        y: position.y,
+        width: dimensions.width,
+        height: dimensions.height,
+      }]
+    })
+    return calculateEdgeRouteOffsets(
+      routingNodes,
+      visualEdgeGroups.map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+      })),
+    )
+  }, [
+    layoutState.pending,
+    layoutState.positions,
+    nodeDimensions,
+    visibleGraphNodes,
+    visualEdgeGroups,
+  ])
+
+  const nodes = useMemo<ServiceFlowNode[]>(() => (
+    visibleGraphNodes.map((node) => {
+      const dimensions = nodeDimensions.get(node.id) ?? { width: 220, height: 72 }
+      return {
+        id: node.id,
+        type: 'service',
+        position: layoutState.positions[node.id] ?? { x: 0, y: 0 },
+        width: dimensions.width,
+        height: dimensions.height,
+        measured: {
+          width: dimensions.width,
+          height: dimensions.height,
+        },
+        selected: selectedNodeId === node.id,
+        data: {
+          label: node.displayName,
+          level: node.level,
+          root: node.id === root,
+          expanded: effectiveExpandedNodeIds.includes(node.id),
+          resolved: node.resolved,
+          warnings: node.diagnosticCounts.warning + node.diagnosticCounts.error,
+          width: dimensions.width,
+          height: dimensions.height,
+          externalProtocol: externalMessagingProtocol(node.id),
+        },
+      }
+    })
+  ), [effectiveExpandedNodeIds, visibleGraphNodes, layoutState.positions, nodeDimensions, root, selectedNodeId])
+
+  const edges = useMemo<ProtocolFlowEdge[]>(() => (
+    visualEdgeGroups.map((edge) => {
+      const forward = edge.directions.find((candidate) => (
+        candidate.source === edge.source && candidate.target === edge.target
+      ))
+      const reverse = edge.source === edge.target
+        ? undefined
+        : edge.directions.find((candidate) => (
+            candidate.source === edge.target && candidate.target === edge.source
+          ))
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        type: 'protocol',
+        selected: selectedEdgeId === edge.id,
+        markerStart: reverse
+          ? {
+              type: MarkerType.ArrowClosed,
+              width: 18,
+              height: 18,
+              color: relationStrokeColor(reverse.protocols),
+            }
+          : undefined,
+        markerEnd: forward
+          ? {
+              type: MarkerType.ArrowClosed,
+              width: 18,
+              height: 18,
+              color: relationStrokeColor(forward.protocols),
+            }
+          : undefined,
+        data: {
+          protocols: edge.protocols,
+          directions: edge.directions,
+          relationIds: edge.relationIds,
+          compact: compactEdgeIds.has(edge.id),
+          routeOffset: edgeRouteOffsets[edge.id] ?? 0,
+        },
+      }
+    })
+  ), [compactEdgeIds, edgeRouteOffsets, visualEdgeGroups, selectedEdgeId])
+
+  useEffect(() => {
+    const scope = `${catalogId}|${root}`
+    if (
+      !flow ||
+      layoutState.pending ||
+      !Object.keys(layoutState.positions).length ||
+      fittedScopeRef.current === scope
+    ) return
+    const timeout = window.setTimeout(() => {
+      flow.fitView({ padding: 0.2 })
+      fittedScopeRef.current = scope
+    }, 50)
+    return () => window.clearTimeout(timeout)
+  }, [catalogId, flow, layoutState.pending, layoutState.positions, root])
+
+  useEffect(() => {
+    if (
+      fitRequest === 0
+      || !flow
+      || layoutState.pending
+      || !Object.keys(layoutState.positions).length
+    ) return
+    const timeout = window.setTimeout(() => {
+      flow.fitView({ padding: 0.2, duration: 350 })
+      setFitRequest(0)
+    }, 50)
+    return () => window.clearTimeout(timeout)
+  }, [fitRequest, flow, layoutState.pending, layoutState.positions])
+
+  const applyHover = useCallback((target: Exclude<HoverTarget, null>) => {
+    const container = mapCaptureRef.current
+    if (!container) return
+    hoverTargetRef.current = target
+
+    const highlightedNodes = new Set<string>()
+    const highlightedEdges = new Set<string>()
+    if (target.kind === 'node') {
+      highlightedNodes.add(target.id)
+      visualEdgeGroups.forEach((edge) => {
+        if (edge.source === target.id || edge.target === target.id) {
+          highlightedNodes.add(edge.source)
+          highlightedNodes.add(edge.target)
+          highlightedEdges.add(edge.id)
+        }
+      })
+    } else {
+      const edge = visualEdgeGroups.find((candidate) => candidate.id === target.id)
+      if (edge) {
+        highlightedNodes.add(edge.source)
+        highlightedNodes.add(edge.target)
+        highlightedEdges.add(edge.id)
+      }
+    }
+
+    container.querySelectorAll<HTMLElement>('.react-flow__node').forEach((element) => {
+      element.classList.toggle('is-hover-dimmed', !highlightedNodes.has(element.dataset.id ?? ''))
+    })
+    container.querySelectorAll<SVGGElement>('.react-flow__edge').forEach((element) => {
+      const highlighted = highlightedEdges.has(element.dataset.id ?? '')
+      element.classList.toggle('is-hover-dimmed', !highlighted)
+      element.classList.toggle('is-hover-emphasized', highlighted)
+    })
+    container
+      .querySelectorAll<HTMLElement | SVGPathElement>('.edge-label, .edge-label-connector')
+      .forEach((element) => {
+        const edgeId = element.dataset.edgeId ?? ''
+        const expanded = target.kind === 'edge' && edgeId === target.id
+        const hideCompactContext = target.kind === 'edge' &&
+          element.classList.contains('edge-label--compact') &&
+          edgeId !== target.id
+        element.classList.toggle('is-hover-emphasized', expanded)
+        element.classList.toggle('is-hover-context-hidden', hideCompactContext)
+      })
+  }, [visualEdgeGroups])
+
+  const clearHover = useCallback((target: Exclude<HoverTarget, null>) => {
+    const current = hoverTargetRef.current
+    if (!current || current.kind !== target.kind || current.id !== target.id) return
+    hoverTargetRef.current = null
+    mapCaptureRef.current
+      ?.querySelectorAll('.is-hover-dimmed, .is-hover-emphasized, .is-hover-context-hidden')
+      .forEach((element) => element.classList.remove(
+        'is-hover-dimmed',
+        'is-hover-emphasized',
+        'is-hover-context-hidden',
+      ))
+  }, [])
+
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clearSelection()
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [clearSelection])
+
+  const toggleProtocol = (protocol: RelationProtocol) => {
+    setParams((current) => {
+      const nextParams = new URLSearchParams(current)
+      const currentProtocols = parseProtocols(current.get('protocols'))
+      const nextProtocols = currentProtocols.includes(protocol)
+        ? currentProtocols.filter((value) => value !== protocol)
+        : [...currentProtocols, protocol]
+      if (nextProtocols.length) {
+        nextParams.set('protocols', nextProtocols.join(','))
+      } else {
+        nextParams.delete('protocols')
+      }
+      return nextParams
+    })
+  }
+
+  const setHiddenNodes = (ids: Set<string>) => {
+    updateParams({ hidden: [...ids].sort().join(',') })
+  }
+
+  const setExpandedNodes = (ids: string[]) => {
+    const normalized = [...new Set(ids)].filter((id) => id !== root).join(',')
+    setOptimisticExpandedParam(normalized)
+    updateParams({ expanded: normalized })
+  }
+
+  const changeRoot = (serviceId: string) => {
+    const nextHidden = new Set(hiddenNodeIds)
+    nextHidden.delete(serviceId)
+    setOptimisticExpandedParam('')
+    updateParams({
+      root: serviceId,
+      hidden: [...nextHidden].sort().join(','),
+      expanded: '',
+    })
+  }
+
+  const beginGraphAction = (
+    action: PendingGraphAction['action'],
+    serviceId: string,
+    displayName: string,
+  ) => {
+    setPendingActions((current) => ({
+      ...current,
+      [serviceId]: {
+        action,
+        serviceId,
+        displayName,
+        scope: explorationScope,
+        visibleNodeIds: new Set(visibleGraphNodes.map((node) => node.id)),
+        visibleEdgeIds: new Set(visibleGraphEdges.map((edge) => edge.id)),
+      },
+    }))
+    setNotice({
+      type: 'progress',
+      title: action === 'expand'
+        ? `Ищем соседей ${displayName}`
+        : `Сворачиваем ветку ${displayName}`,
+      message: action === 'expand'
+        ? 'Проверяем прямые связи по текущим фильтрам.'
+        : 'Пересчитываем общие сервисы и связи.',
+    })
+  }
+
+  const collapseExpandedNode = (serviceId: string) => {
+    if (!expandedNodeIds.includes(serviceId)) return
+    const displayName = graphData?.nodes.find(
+      (node) => node.id === serviceId,
+    )?.displayName ?? serviceId
+    setExhaustedServiceIds(new Set())
+    beginGraphAction('collapse', serviceId, displayName)
+    setExpandedNodes(expandedNodeIds.filter((id) => id !== serviceId))
+  }
+
+  const toggleExpandedNode = (serviceId: string) => {
+    if (depth !== 1 || serviceId === root) return
+    if (expandedNodeIds.includes(serviceId)) {
+      collapseExpandedNode(serviceId)
+      return
+    }
+    const displayName = graphData?.nodes.find((node) => node.id === serviceId)?.displayName ?? serviceId
+    setExhaustedServiceIds(new Set())
+    beginGraphAction('expand', serviceId, displayName)
+    setExpandedNodes([...expandedNodeIds, serviceId])
+  }
+
+  const collapseAllExpandedNodes = () => {
+    if (!effectiveExpandedNodeIds.length) return
+    const nextActions = Object.fromEntries(effectiveExpandedNodeIds.map((serviceId) => {
+      const displayName = graphData?.nodes.find(
+        (node) => node.id === serviceId,
+      )?.displayName ?? serviceId
+      return [serviceId, {
+        action: 'collapse' as const,
+        serviceId,
+        displayName,
+        scope: explorationScope,
+        visibleNodeIds: new Set(visibleGraphNodes.map((node) => node.id)),
+        visibleEdgeIds: new Set(visibleGraphEdges.map((edge) => edge.id)),
+      }]
+    }))
+    setPendingActions((current) => ({ ...current, ...nextActions }))
+    setExhaustedServiceIds(new Set())
+    setNotice({
+      type: 'progress',
+      title: 'Сворачиваем раскрытые ветки',
+      message: 'Общие элементы останутся на карте.',
+    })
+    setExpandedNodes([])
+  }
+
+  const hideNode = (serviceId: string) => {
+    if (serviceId === root) return
+    const nextHidden = new Set([...hiddenNodeIds, serviceId])
+    const nextExpanded = expandedNodeIds.filter((id) => id !== serviceId).join(',')
+    setOptimisticExpandedParam(nextExpanded)
+    updateParams({
+      hidden: [...nextHidden].sort().join(','),
+      expanded: nextExpanded,
+    })
+    clearSelection()
+  }
+
+  const selectedNode = visibleGraphNodes.find((node) => node.id === selectedNodeId)
+  const selectedEdges = visualEdgeGroups.find((edge) => edge.id === selectedEdgeId)?.relations
+  const expandedCompactEdge = Boolean(selectedEdgeId && compactEdgeIds.has(selectedEdgeId))
+
+  return (
+    <AppShell
+      catalogId={catalogId}
+      title="Карта зависимостей"
+      actions={(
+        <button className="secondary-button" onClick={() => setExportOpen(true)} disabled={!graphData}>
+          <Download size={17} /> Экспорт
+        </button>
+      )}
+    >
+      <div className="map-workspace">
+        <MapToolbar
+          services={servicesQuery.data ?? []}
+          root={root}
+          depth={depth}
+          direction={direction}
+          protocols={protocols}
+          layout={layout}
+          search={search}
+          hiddenNodes={hiddenNodes}
+          expandedNodes={expandedNodes}
+          onRootChange={changeRoot}
+          onDepthChange={(value) => updateParams({
+            depth: String(value),
+            expanded: value === 1 ? expandedNodeIds.join(',') : '',
+          })}
+          onDirectionChange={(value) => updateParams({ direction: value })}
+          onProtocolToggle={toggleProtocol}
+          onLayoutChange={(value) => updateParams({ layout: value })}
+          onSearchChange={(value) => updateParams({ search: value })}
+          onFitView={() => flow?.fitView({ padding: 0.2, duration: 350 })}
+          onReset={() => setParams({ root, depth: '1', direction: 'BOTH', protocols: defaultProtocols.join(','), layout: 'RADIAL' })}
+          onRestoreHidden={(id) => {
+            const next = new Set(hiddenNodeIds)
+            next.delete(id)
+            setHiddenNodes(next)
+          }}
+          onRestoreAllHidden={() => setHiddenNodes(new Set())}
+          onCollapseExpanded={collapseExpandedNode}
+          onCollapseAllExpanded={collapseAllExpandedNodes}
+        />
+
+        <div
+          className={`map-canvas${expandedCompactEdge ? ' has-expanded-compact-edge' : ''}`}
+          ref={mapCaptureRef}
+        >
+          {graphIsPending && <div className="map-state">Строим карту…</div>}
+          {layoutState.pending && <div className="map-state">Рассчитываем расположение…</div>}
+          {layoutState.warning && <div className="layout-warning">{layoutState.warning}</div>}
+          {layoutState.error && <div className="layout-warning layout-warning--error">ELK fallback: {layoutState.error}</div>}
+          {graphError && !graphData && <div className="map-state map-state--error">{graphError.message}</div>}
+          {graphData && visibleGraphNodes.length === 0 && <div className="map-state">Нет связей для выбранных фильтров</div>}
+          {notice && <MapNotice notice={notice} onClose={() => setNotice(null)} />}
+          <ReactFlow<ServiceFlowNode, ProtocolFlowEdge>
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onInit={setFlow}
+            onNodeClick={(_, node) => selectNode(node.id)}
+            onNodeDoubleClick={(_, node) => {
+              if (!node.data.externalProtocol) changeRoot(node.id)
+            }}
+            onEdgeClick={(_, edge) => selectEdge(edge.id)}
+            onNodeMouseEnter={(_, node) => applyHover({ kind: 'node', id: node.id })}
+            onNodeMouseLeave={(_, node) => clearHover({ kind: 'node', id: node.id })}
+            onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
+            onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
+            onPaneClick={clearSelection}
+            minZoom={0.2}
+            maxZoom={1.8}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#d9deea" />
+            <Controls showInteractive={false} />
+            {minimapVisible && <MiniMap pannable zoomable nodeStrokeWidth={3} />}
+          </ReactFlow>
+          {(selectedNode || selectedEdges) && (
+            <DetailsPanel
+              catalogId={catalogId}
+              node={selectedNode}
+              edges={selectedEdges}
+              onClose={clearSelection}
+              onMakeRoot={changeRoot}
+              onToggleExpansion={toggleExpandedNode}
+              canExpandNode={depth === 1 && Boolean(selectedNode?.resolved) && selectedNode?.id !== root}
+              expanded={Boolean(selectedNode && effectiveExpandedNodeIds.includes(selectedNode.id))}
+              updating={Boolean(selectedNode && pendingActions[selectedNode.id])}
+              exhausted={Boolean(selectedNode && exhaustedServiceIds.has(selectedNode.id))}
+              onHideNode={hideNode}
+              canHideNode={selectedNode?.id !== root}
+            />
+          )}
+        </div>
+      </div>
+      <ExportDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        captureElement={mapCaptureRef.current}
+        catalogId={catalogId}
+        catalogName={statusQuery.data?.name ?? undefined}
+        root={root}
+        jsonUrl={jsonExportUrl}
+      />
+    </AppShell>
+  )
+
+}
+
+function clamp(value: number, min: number, max: number) {
+  if (Number.isNaN(value)) return min
+  return Math.min(max, Math.max(min, value))
+}
+
+function parseDirection(value: string | null): GraphDirection {
+  return value === 'OUTGOING' || value === 'INCOMING' ? value : 'BOTH'
+}
+
+function parseProtocols(value: string | null): RelationProtocol[] {
+  const allowed: RelationProtocol[] = ['REST', 'KAFKA', 'RABBITMQ', 'MESSAGING', 'UNKNOWN']
+  const parsed = value?.split(',').filter((item): item is RelationProtocol => allowed.includes(item as RelationProtocol))
+  return parsed?.length ? parsed : defaultProtocols
+}
+
+function parseLayout(value: string | null): LayoutMode {
+  return value === 'LAYERED' ? 'LAYERED' : 'RADIAL'
+}
+
+function externalMessagingProtocol(nodeId: string): RelationProtocol | undefined {
+  if (nodeId.startsWith('external:messaging:kafka:')) return 'KAFKA'
+  if (nodeId.startsWith('external:messaging:rabbitmq:')) return 'RABBITMQ'
+  if (nodeId.startsWith('external:messaging:unknown:')) return 'MESSAGING'
+  return undefined
+}
+
+function MapNotice({
+  notice,
+  onClose,
+}: {
+  notice: MapNoticeState
+  onClose: () => void
+}) {
+  const icon = notice.type === 'progress'
+    ? <LoaderCircle className="map-notice__spinner" size={20} />
+    : notice.type === 'success'
+      ? <CheckCircle2 size={20} />
+      : notice.type === 'error'
+        ? <CircleAlert size={20} />
+        : <Info size={20} />
+  return (
+    <aside
+      className={`map-notice map-notice--${notice.type}`}
+      role={notice.type === 'error' ? 'alert' : 'status'}
+      aria-live={notice.type === 'error' ? 'assertive' : 'polite'}
+    >
+      <span className="map-notice__icon">{icon}</span>
+      <div>
+        <strong>{notice.title}</strong>
+        {notice.message && <span>{notice.message}</span>}
+      </div>
+      <button type="button" onClick={onClose} aria-label="Закрыть уведомление">
+        <X size={15} />
+      </button>
+    </aside>
+  )
+}
+
+function formatCount(value: number, forms: [string, string, string]) {
+  const mod100 = value % 100
+  const mod10 = value % 10
+  const form = inRange(mod100, 11, 14)
+    ? forms[2]
+    : mod10 === 1
+      ? forms[0]
+      : inRange(mod10, 2, 4) ? forms[1] : forms[2]
+  return `${value} ${form}`
+}
+
+function expansionNotice(
+  displayName: string,
+  status: ExpansionContributionStatus,
+  addedNodes: number,
+  addedEdges: number,
+): MapNoticeState {
+  if (status === 'NO_RELATIONS') {
+    return {
+      type: 'info',
+      title: 'Связей не найдено',
+      message: `Для ${displayName} нет прямых связей по текущим фильтрам.`,
+    }
+  }
+  if (status === 'ALREADY_VISIBLE') {
+    return {
+      type: 'info',
+      title: 'Все соседи уже показаны',
+      message: `Прямые связи ${displayName} уже находятся на карте.`,
+    }
+  }
+  if (status === 'UNREACHABLE') {
+    return {
+      type: 'info',
+      title: 'Сервис больше не доступен',
+      message: `${displayName} исчез из текущей ветки до завершения раскрытия.`,
+    }
+  }
+  if (status === 'MISSING') {
+    return {
+      type: 'error',
+      title: 'Не удалось проверить соседей',
+      message: `Ответ для ${displayName} не был получен. Остальная карта сохранена.`,
+    }
+  }
+  return {
+    type: 'success',
+    title: `Ветка ${displayName} раскрыта`,
+    message: addedNodes > 0 || addedEdges > 0
+      ? [
+          addedNodes > 0
+            ? formatCount(addedNodes, ['новый сервис', 'новых сервиса', 'новых сервисов'])
+            : '',
+          addedEdges > 0
+            ? formatCount(addedEdges, ['новая связь', 'новые связи', 'новых связей'])
+            : '',
+        ].filter(Boolean).join(' · ')
+      : 'Новые элементы скрыты текущими настройками карты.',
+  }
+}
+
+function collapseNotice(
+  displayName: string,
+  removedNodes: number,
+  removedEdges: number,
+): MapNoticeState {
+  return {
+    type: 'success',
+    title: `Ветка ${displayName} свернута`,
+    message: removedNodes > 0 || removedEdges > 0
+      ? [
+          removedNodes > 0
+            ? formatCount(removedNodes, ['убран сервис', 'убраны сервиса', 'убрано сервисов'])
+            : '',
+          removedEdges > 0
+            ? formatCount(removedEdges, ['убрана связь', 'убраны связи', 'убрано связей'])
+            : '',
+        ].filter(Boolean).join(' · ')
+      : 'Общие элементы остались на карте через другие раскрытые ветки.',
+  }
+}
+
+function asError(value: unknown) {
+  return value instanceof Error ? value : new Error(String(value))
+}
+
+function inRange(value: number, min: number, max: number) {
+  return value >= min && value <= max
+}

@@ -1,0 +1,6 @@
+spring:
+  cloud:
+    stream:
+      bindings:
+        auditEvent-out-0:
+          destination: shared.audit.events

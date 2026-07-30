@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: risk-service
+
+integration:
+  supplier-service:
+    base-url: ${SUPPLIER_SERVICE_URL}
+    rating: ${integration.supplier-service.base-url}/api/ratings/{supplierId}
+

@@ -1,0 +1,3 @@
+spring:
+  application:
+    name: payments-and-settlements-orchestration-service-with-a-very-long-name

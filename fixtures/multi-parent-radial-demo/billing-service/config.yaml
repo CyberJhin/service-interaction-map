@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: billing-service
+  cloud:
+    stream:
+      binders:
+        kafka:
+          type: kafka
+      bindings:
+        inventory-commands-out-0:
+          destination: inventory.commands
+          binder: kafka
+
+integration:
+  inventory-service:
+    base-url: ${INVENTORY_SERVICE_URL}
+    confirm-stock: ${integration.inventory-service.base-url}/api/stock/confirm
+  risk-service:
+    base-url: ${RISK_SERVICE_URL}
+    score: ${integration.risk-service.base-url}/api/scores
+

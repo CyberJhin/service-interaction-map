@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: dose-adapter
+  cloud:
+    stream:
+      defaultBinder: kafka
+      bindings:
+        documentDossierV2-in-0:
+          destination: application.cmd.dose-publish.1
+          group: dose-adapter

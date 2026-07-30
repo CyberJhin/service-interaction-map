@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: producer
+  cloud:
+    stream:
+      defaultBinder: kafka
+      bindings:
+        events-out-0:
+          destination: shared.events

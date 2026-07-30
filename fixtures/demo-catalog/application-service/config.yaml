@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: application-service
+  cloud:
+    stream:
+      binders:
+        kafka:
+          type: kafka
+        rabbit:
+          type: rabbit
+      bindings:
+        application-events-out-0:
+          destination: application.events
+          binder: kafka
+        emails-out-0:
+          destination: email.commands
+          binder: rabbit
+
+integration:
+  document-service:
+    base-url: ${DOCUMENT_URL}
+    create-document: ${integration.document-service.base-url}/documents
+  payment-service:
+    base-url: ${PAYMENT_URL}
+    create-payment: ${integration.payment-service.base-url}/payments
+  customer-service:
+    base-url: ${CUSTOMER_URL}
+    get-customer: ${integration.customer-service.base-url}/customers/{id}

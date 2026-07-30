@@ -1,0 +1,170 @@
+export type CatalogStatus = 'PROCESSING' | 'READY' | 'FAILED'
+export type GraphDirection = 'OUTGOING' | 'INCOMING' | 'BOTH'
+export type RelationProtocol = 'REST' | 'KAFKA' | 'RABBITMQ' | 'MESSAGING' | 'UNKNOWN'
+export type RelationConfidence = 'HIGH' | 'MEDIUM' | 'LOW'
+export type DiagnosticSeverity = 'INFO' | 'WARNING' | 'ERROR'
+export type LayoutMode = 'RADIAL' | 'LAYERED'
+
+export interface ImportSummary {
+  services: number
+  yamlFiles: number
+  restIntegrations: number
+  messageBindings: number
+  relations: number
+  warnings: number
+  errors: number
+}
+
+export interface CatalogImportResponse {
+  catalogId: string
+  status: CatalogStatus
+}
+
+export interface CatalogStatusResponse {
+  catalogId: string
+  name: string | null
+  status: CatalogStatus
+  progress: number
+  summary: ImportSummary | null
+  failureCode: string | null
+  failureDetail: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Diagnostic {
+  code: string
+  severity: DiagnosticSeverity
+  message: string
+  serviceId: string | null
+  source: {
+    relativeFilePath: string
+    yamlPath: string
+  } | null
+  context: Record<string, unknown>
+}
+
+export interface DiagnosticCounts {
+  warning: number
+  error: number
+}
+
+export interface ServiceSummary {
+  id: string
+  displayName: string
+  resolved: boolean
+  declaredName: string | null
+  directoryName: string | null
+  sourceFile: string | null
+  diagnosticCounts: DiagnosticCounts
+}
+
+export interface SourceRef {
+  serviceId: string
+  relativeFilePath: string
+  yamlPath: string
+}
+
+export interface RawRestIntegration {
+  ownerServiceId: string
+  integrationKey: string
+  baseUrlRaw: string
+}
+
+export interface RawMessageBinding {
+  ownerServiceId: string
+  bindingName: string
+  destination: string
+  direction: string
+  binderName: string | null
+  brokerType: string
+  group: string | null
+}
+
+export interface ServiceDetails {
+  service: ServiceSummary
+  aliases: string[]
+  restIntegrations: RawRestIntegration[]
+  messageBindings: RawMessageBinding[]
+  incomingRelations: ServiceRelation[]
+  outgoingRelations: ServiceRelation[]
+  diagnostics: Diagnostic[]
+}
+
+export interface ServiceSource {
+  serviceId: string
+  relativeFilePath: string
+  language: 'yaml'
+  content: string
+  sizeBytes: number
+  lineCount: number
+}
+
+export interface GraphNode {
+  id: string
+  displayName: string
+  level: number
+  resolved: boolean
+  declaredName: string | null
+  directoryName: string | null
+  diagnosticCounts: DiagnosticCounts
+}
+
+export interface GraphEdge {
+  id: string
+  source: string
+  target: string
+  protocols: RelationProtocol[]
+  confidence: RelationConfidence
+  summary: {
+    restIntegrationCount: number
+    destinationCount: number
+  }
+}
+
+export interface GraphResponse {
+  catalogId: string
+  rootServiceId: string
+  query: {
+    depth: number
+    direction: GraphDirection
+    protocols: RelationProtocol[]
+    includeUnresolved: boolean
+    includeSelfLoops: boolean
+  }
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  warnings: Diagnostic[]
+}
+
+export interface RestRelationDetail {
+  integrationKey: string
+  baseUrlRaw: string
+  endpointTemplates: Array<{ propertyName: string; rawValue: string }>
+  confidence: number
+  source: SourceRef
+}
+
+export interface MessagingRelationDetail {
+  destination: string
+  producerBinding: string | null
+  consumerBinding: string | null
+  brokerType: string
+  producerSource: SourceRef | null
+  consumerSource: SourceRef | null
+  producerGroup: string | null
+  consumerGroup: string | null
+  producerBinder: string | null
+  consumerBinder: string | null
+}
+
+export interface ServiceRelation {
+  id: string
+  sourceServiceId: string
+  targetServiceId: string
+  protocols: RelationProtocol[]
+  restDetails: RestRelationDetail[]
+  messagingDetails: MessagingRelationDetail[]
+  confidence: RelationConfidence
+  diagnostics: Diagnostic[]
+}

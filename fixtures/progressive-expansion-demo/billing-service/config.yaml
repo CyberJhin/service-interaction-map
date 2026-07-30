@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: billing-service
+
+integration:
+  bank-gateway:
+    base-url: ${BANK_GATEWAY_URL}
+    authorize: ${integration.bank-gateway.base-url}/api/authorizations

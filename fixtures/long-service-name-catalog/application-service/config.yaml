@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: application-service
+
+integration:
+  payments-and-settlements-orchestration-service-with-a-very-long-name:
+    base-url: ${PAYMENTS_URL}

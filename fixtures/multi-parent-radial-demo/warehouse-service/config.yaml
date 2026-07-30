@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: warehouse-service
+
+integration:
+  supplier-service:
+    base-url: ${SUPPLIER_SERVICE_URL}
+    availability: ${integration.supplier-service.base-url}/api/availability/{sku}
+

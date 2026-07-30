@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: service-interaction-map
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 201MB
+
+service-map:
+  debug-catalog-path: ${SERVICE_MAP_DEBUG_CATALOG_PATH:}
+  data-dir: ${SERVICE_MAP_DATA_DIR:./data}
+  cors:
+    allowed-origins: ${SERVICE_MAP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
