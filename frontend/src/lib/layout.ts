@@ -43,17 +43,29 @@ export function radialLayout(
 
   const nodesById = new Map(nodes.map((node) => [node.id, node]))
   const parentsById = new Map(nodes.map((node) => [node.id, [] as string[]]))
+  const addParent = (childId: string, parentId: string) => {
+    const parents = parentsById.get(childId)
+    if (parents && !parents.includes(parentId)) parents.push(parentId)
+  }
   edges.forEach((edge) => {
     const source = nodesById.get(edge.source)
     const target = nodesById.get(edge.target)
     if (!source || !target) return
     if (source.level + 1 === target.level) {
-      parentsById.get(target.id)?.push(source.id)
+      addParent(target.id, source.id)
     } else if (target.level + 1 === source.level) {
-      parentsById.get(source.id)?.push(target.id)
+      addParent(source.id, target.id)
     }
   })
   parentsById.forEach((parents) => parents.sort((left, right) => left.localeCompare(right)))
+
+  const candidateChildCountById = new Map(nodes.map((node) => [node.id, 0]))
+  parentsById.forEach((parents) => {
+    parents.forEach((parentId) => candidateChildCountById.set(
+      parentId,
+      (candidateChildCountById.get(parentId) ?? 0) + 1,
+    ))
+  })
 
   const primaryParentById = new Map<string, string>()
   const primaryChildrenById = new Map(nodes.map((node) => [node.id, [] as string[]]))
@@ -61,7 +73,10 @@ export function radialLayout(
     .filter((node) => node.level > 0)
     .sort((left, right) => left.level - right.level || left.id.localeCompare(right.id))
     .forEach((node) => {
-      const primaryParent = parentsById.get(node.id)?.[0]
+      const primaryParent = parentsById.get(node.id)?.slice().sort((left, right) => (
+        (candidateChildCountById.get(right) ?? 0) - (candidateChildCountById.get(left) ?? 0)
+        || left.localeCompare(right)
+      ))[0]
       if (!primaryParent) return
       primaryParentById.set(node.id, primaryParent)
       primaryChildrenById.get(primaryParent)?.push(node.id)

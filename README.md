@@ -78,6 +78,18 @@ The Playwright suite starts the backend and frontend automatically, runs in
 Microsoft Edge, and compares radial layouts at 1280×800, 1440×900, and
 1920×1080 with committed visual baselines.
 
+## Demo catalog with diverse relations
+
+Upload `fixtures/rich-cross-cluster-demo.zip`, select
+`commerce-hub-service` as the key service, and set depth 2. The fixture contains
+two dense service groups, REST/Kafka/RabbitMQ/generic messaging relations,
+reciprocal and cross-cluster links, multi-protocol pairs, and unresolved external
+messaging participants. Its source is reproducible with:
+
+```powershell
+node fixtures/generate-rich-cross-cluster-demo.mjs
+```
+
 ## Run with Docker
 
 With Docker Desktop or another Linux Docker Engine running:

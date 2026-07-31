@@ -314,6 +314,62 @@ describe('radialLayout', () => {
     expectNoRectangleOverlaps(nodes, positions)
   })
 
+  it('keeps dense branch ownership when cross-cluster relations add extra parents', () => {
+    const rootNode = { id: 'root', level: 0, width: 260, height: 90 }
+    const secondaryHub = { id: 'z-secondary-hub', level: 1, width: 220, height: 72 }
+    const primaryNeighbors = Array.from({ length: 16 }, (_, index) => ({
+      id: `a-primary-${String(index + 1).padStart(2, '0')}`,
+      level: 1,
+      width: 220,
+      height: 72,
+    }))
+    const secondaryNeighbors = Array.from({ length: 16 }, (_, index) => ({
+      id: `b-secondary-${String(index + 1).padStart(2, '0')}`,
+      level: 2,
+      width: 220,
+      height: 72,
+    }))
+    const nodes = [rootNode, ...primaryNeighbors, secondaryHub, ...secondaryNeighbors]
+    const edges = [
+      ...[...primaryNeighbors, secondaryHub].map((node, index) => ({
+        id: `root-${index}`,
+        source: rootNode.id,
+        target: node.id,
+      })),
+      ...secondaryNeighbors.map((node, index) => ({
+        id: `secondary-${index}`,
+        source: secondaryHub.id,
+        target: node.id,
+      })),
+      ...secondaryNeighbors.slice(0, 8).map((node, index) => ({
+        id: `cross-${index}`,
+        source: primaryNeighbors[index].id,
+        target: node.id,
+      })),
+      // A reciprocal relation must not be counted as a second structural child.
+      {
+        id: 'cross-reverse',
+        source: secondaryNeighbors[0].id,
+        target: primaryNeighbors[0].id,
+      },
+    ]
+
+    const positions = radialLayout(nodes, edges)
+    const rootCenter = nodeCenter(rootNode, positions[rootNode.id])
+    const secondaryHubCenter = nodeCenter(secondaryHub, positions[secondaryHub.id])
+
+    expect(centerRadius(secondaryHub, positions[secondaryHub.id]))
+      .toBeGreaterThan(Math.max(...primaryNeighbors.map(
+        (node) => centerRadius(node, positions[node.id]),
+      )))
+    secondaryNeighbors.forEach((node) => {
+      const childCenter = nodeCenter(node, positions[node.id])
+      expect(pointDistance(childCenter, secondaryHubCenter))
+        .toBeLessThan(pointDistance(childCenter, rootCenter))
+    })
+    expectNoRectangleOverlaps(nodes, positions)
+  })
+
   it('lays out 200 nodes within the three second MVP budget', () => {
     const nodes = Array.from({ length: 200 }, (_, index) => ({
       id: index === 0 ? 'root' : `service-${index}`,
