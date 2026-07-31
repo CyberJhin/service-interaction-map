@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="12" flood-color="#14213d" flood-opacity=".08"/>
+    </filter>
+    <style>
+      .title{font:700 30px Arial,sans-serif;fill:#172033}.eyebrow{font:700 12px Arial,sans-serif;letter-spacing:1.4px;fill:#7a8398}
+      .h{font:700 17px Arial,sans-serif;fill:#172033}.body{font:14px Arial,sans-serif;fill:#566075}.small{font:12px Arial,sans-serif;fill:#7a8398}
+      .nav{font:15px Arial,sans-serif;fill:#566075}.navOn{font:700 15px Arial,sans-serif;fill:#5f46d8}.button{font:700 14px Arial,sans-serif;fill:#fff}
+      .chip{font:700 11px Arial,sans-serif}.card{fill:#fff;stroke:#e2e6ef}.line{stroke:#c9d4e8;stroke-width:2;fill:none}
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#f7f8fb"/>
+  <rect width="1440" height="68" fill="#fff" stroke="#e5e8ef"/>
+  <rect x="26" y="16" width="38" height="38" rx="11" fill="#6548dc"/>
+  <path d="M39 27v14m0-10l10-5m-10 11l10 5" stroke="#fff" stroke-width="2" fill="none"/>
+  <text x="77" y="33" class="h">Service Interaction Map</text>
+  <text x="77" y="50" class="small">Богатый пример связей</text>
+  <circle cx="700" cy="34" r="5" fill="#43b05c"/><text x="713" y="39" class="small">Каталог готов · ревизия 3</text>
+
+  <rect y="68" width="220" height="832" fill="#fff" stroke="#e5e8ef"/>
+  <text x="54" y="118" class="nav">◫  Карта</text>
+  <text x="54" y="166" class="nav">⬡  Сервисы</text>
+  <rect x="14" y="188" width="192" height="44" rx="10" fill="#f0edff"/>
+  <text x="54" y="216" class="navOn">▣  Сохранённые карты</text>
+  <line x1="16" y1="800" x2="204" y2="800" stroke="#e5e8ef"/>
+  <text x="54" y="842" class="nav">⇧  Новый каталог</text>
+  <text x="54" y="882" class="nav">‹  Свернуть</text>
+
+  <text x="252" y="108" class="eyebrow">РАБОЧИЕ ПРЕДСТАВЛЕНИЯ</text>
+  <text x="252" y="144" class="title">Сохранённые карты</text>
+  <text x="252" y="171" class="body">Возвращайтесь к подготовленным схемам без повторной настройки фильтров и веток.</text>
+  <rect x="1176" y="112" width="222" height="44" rx="10" fill="#6548dc"/>
+  <text x="1210" y="140" class="button">＋ Создать из текущей</text>
+
+  <rect x="252" y="205" width="480" height="44" rx="10" fill="#fff" stroke="#dfe3ec"/>
+  <text x="272" y="233" class="body">⌕  Найти карту по названию или описанию</text>
+  <rect x="1140" y="205" width="258" height="44" rx="10" fill="#fff" stroke="#dfe3ec"/>
+  <text x="1160" y="233" class="body">Сначала изменённые недавно ⌄</text>
+
+  <g transform="translate(252 278)" filter="url(#shadow)">
+    <rect width="360" height="248" rx="15" class="card"/>
+    <rect x="18" y="18" width="324" height="102" rx="11" fill="#f7f9fd"/>
+    <path d="M162 69L86 44M162 69L92 94M162 69L242 42M162 69L252 92" class="line"/>
+    <circle cx="162" cy="69" r="13" fill="#6548dc"/><circle cx="86" cy="44" r="8" fill="#fff" stroke="#77a8ef"/>
+    <circle cx="92" cy="94" r="8" fill="#fff" stroke="#77a8ef"/><circle cx="242" cy="42" r="8" fill="#fff" stroke="#62ad71"/>
+    <circle cx="252" cy="92" r="8" fill="#fff" stroke="#e3a35c"/>
+    <rect x="18" y="133" width="48" height="22" rx="11" fill="#eef9f0"/><text x="29" y="148" class="chip" fill="#38854a">МОЯ</text>
+    <text x="18" y="182" class="h">Commerce + Fulfillment</text>
+    <text x="18" y="205" class="body">Заказ, оплата, склад и доставка</text>
+    <text x="18" y="228" class="small">41 сервис · 48 связей · изменено 12 мин назад</text>
+    <rect x="270" y="171" width="72" height="36" rx="9" fill="#6548dc"/><text x="283" y="194" class="button">Открыть</text>
+  </g>
+
+  <g transform="translate(632 278)" filter="url(#shadow)">
+    <rect width="360" height="248" rx="15" class="card"/>
+    <rect x="18" y="18" width="324" height="102" rx="11" fill="#f7f9fd"/>
+    <path d="M66 70L145 42L223 72L301 45M145 42L168 99M223 72L280 102" class="line"/>
+    <circle cx="66" cy="70" r="8" fill="#fff" stroke="#77a8ef"/><circle cx="145" cy="42" r="11" fill="#6548dc"/>
+    <circle cx="223" cy="72" r="8" fill="#fff" stroke="#62ad71"/><circle cx="301" cy="45" r="8" fill="#fff" stroke="#e3a35c"/>
+    <circle cx="168" cy="99" r="8" fill="#fff" stroke="#77a8ef"/><circle cx="280" cy="102" r="8" fill="#fff" stroke="#77a8ef"/>
+    <rect x="18" y="133" width="70" height="22" rx="11" fill="#f0edff"/><text x="28" y="148" class="chip" fill="#6548dc">ОБЩАЯ</text>
+    <text x="18" y="182" class="h">Путь клиентского события</text>
+    <text x="18" y="205" class="body">Kafka и RabbitMQ между доменами</text>
+    <text x="18" y="228" class="small">27 сервисов · 34 связи · вчера, 18:42</text>
+    <rect x="270" y="171" width="72" height="36" rx="9" fill="#6548dc"/><text x="283" y="194" class="button">Открыть</text>
+  </g>
+
+  <g transform="translate(1012 278)" filter="url(#shadow)">
+    <rect width="360" height="248" rx="15" class="card"/>
+    <rect x="18" y="18" width="324" height="102" rx="11" fill="#f7f9fd"/>
+    <path d="M64 82L139 50L216 82L297 50" class="line" stroke-dasharray="6 5"/>
+    <circle cx="64" cy="82" r="8" fill="#fff" stroke="#77a8ef"/><circle cx="139" cy="50" r="11" fill="#6548dc"/>
+    <circle cx="216" cy="82" r="8" fill="#fff" stroke="#e3a35c"/><circle cx="297" cy="50" r="8" fill="#fff" stroke="#62ad71"/>
+    <rect x="18" y="133" width="48" height="22" rx="11" fill="#eef9f0"/><text x="29" y="148" class="chip" fill="#38854a">МОЯ</text>
+    <rect x="74" y="133" width="111" height="22" rx="11" fill="#fff3df"/><text x="84" y="148" class="chip" fill="#a56820">СТАРАЯ РЕВИЗИЯ</text>
+    <text x="18" y="182" class="h">Контур возвратов</text>
+    <text x="18" y="205" class="body">Снимок до обновления каталога</text>
+    <text x="18" y="228" class="small">18 сервисов · 21 связь · 24 июля</text>
+    <rect x="270" y="171" width="72" height="36" rx="9" fill="#6548dc"/><text x="283" y="194" class="button">Открыть</text>
+  </g>
+
+  <text x="252" y="580" class="h">Показано 3 карты</text>
+  <text x="252" y="608" class="body">Личные карты видите только вы. Общие доступны участникам каталога.</text>
+</svg>
