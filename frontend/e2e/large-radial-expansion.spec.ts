@@ -65,6 +65,37 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
   expect(new URL(page.url()).searchParams.get('root')).toBe(rootId)
   expect(graphRequestCount).toBe(requestsBeforeSearch)
   await page.getByRole('button', { name: 'Закрыть детали' }).click()
+
+  await mapSearch.fill('')
+  await expect(page.locator('#map-service-options [role="option"]')).toHaveCount(37)
+
+  await page.getByRole('button', { name: 'Скрыть neighbor-service-29' }).click()
+  await expect(mapSearch).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => new URL(page.url()).searchParams.get('hidden'))
+    .toBe('neighbor-service-29')
+  await expect(page.locator('.service-node')).toHaveCount(36)
+
+  await page.getByRole('button', { name: 'Скрыть neighbor-service-30' }).click()
+  await expect(mapSearch).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => new URL(page.url()).searchParams.get('hidden'))
+    .toBe('neighbor-service-29,neighbor-service-30')
+  await expect(page.locator('.service-node')).toHaveCount(35)
+
+  await page.getByRole('button', { name: 'Вернуть neighbor-service-29 на карту' }).click()
+  await expect(mapSearch).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => new URL(page.url()).searchParams.get('hidden'))
+    .toBe('neighbor-service-30')
+  await expect(page.locator('.service-node')).toHaveCount(36)
+
+  await page.getByRole('button', { name: 'Вернуть neighbor-service-30 на карту' }).click()
+  await expect(mapSearch).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => new URL(page.url()).searchParams.get('hidden')).toBeNull()
+  await expect(page.locator('.service-node')).toHaveCount(37)
+  expect(graphRequestCount).toBe(requestsBeforeSearch)
+
+  await mapSearch.press('Escape')
+  await expect(page.getByRole('button', { name: 'Закрыть детали' })).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть детали' }).click()
   await page.getByRole('button', { name: 'Вписать карту' }).click()
 
   const expandedPositions = await graphPositions(page, [

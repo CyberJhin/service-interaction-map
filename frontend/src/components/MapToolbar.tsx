@@ -78,11 +78,9 @@ export function MapToolbar(props: MapToolbarProps) {
       || node.id.toLocaleLowerCase('ru').includes(normalizedMapQuery)
     ))
     .sort((left, right) => (
-      Number(left.hidden) - Number(right.hidden)
-      || left.level - right.level
+      left.level - right.level
       || left.displayName.localeCompare(right.displayName, 'ru')
-    ))
-    .slice(0, 12), [normalizedMapQuery, props.mapNodes])
+    )), [normalizedMapQuery, props.mapNodes])
   const hiddenNodes = props.hiddenNodes ?? []
   const expandedNodes = props.expandedNodes ?? []
 
@@ -279,10 +277,9 @@ export function MapToolbar(props: MapToolbarProps) {
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => {
                         if (node.hidden) {
-                          showMapNode(node.id)
+                          props.onShowMapNode(node.id)
                         } else {
                           props.onHideMapNode(node.id)
-                          setMapOpen(false)
                         }
                       }}
                     >

@@ -440,6 +440,8 @@ h2 { margin-bottom: 6px; font-size: 18px; }
   grid-template-columns: minmax(0, 1fr) 34px;
   align-items: center;
   border-radius: 7px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 }
 .map-service-option:hover { background: #f2edff; }
 .map-service-option.is-hidden { background: #f7f8fa; }

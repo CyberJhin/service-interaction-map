@@ -142,11 +142,38 @@ describe('MapToolbar', () => {
     await user.type(search, 'document')
     await user.click(screen.getByRole('button', { name: 'Скрыть document-service' }))
     expect(onHideMapNode).toHaveBeenCalledWith('document-service')
+    expect(search).toHaveAttribute('aria-expanded', 'true')
 
     await user.clear(search)
     await user.type(search, 'archive')
     await user.click(screen.getByRole('button', { name: 'Вернуть archive-service на карту' }))
     expect(onShowMapNode).toHaveBeenCalledWith('archive-service')
+    expect(search).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('lists every service on the current map and supports consecutive visibility actions', async () => {
+    const user = userEvent.setup()
+    const onHideMapNode = vi.fn()
+    const mapNodes = Array.from({ length: 18 }, (_, index) => ({
+      id: `service-${String(index + 1).padStart(2, '0')}`,
+      displayName: `service-${String(index + 1).padStart(2, '0')}`,
+      level: index === 0 ? 0 : 1,
+      root: index === 0,
+      hidden: false,
+    }))
+
+    renderToolbar({ mapNodes, onHideMapNode })
+
+    const search = screen.getByRole('combobox', { name: 'Сервис на карте' })
+    await user.click(search)
+    expect(screen.getAllByRole('option')).toHaveLength(18)
+
+    await user.click(screen.getByRole('button', { name: 'Скрыть service-17' }))
+    await user.click(screen.getByRole('button', { name: 'Скрыть service-18' }))
+
+    expect(onHideMapNode).toHaveBeenNthCalledWith(1, 'service-17')
+    expect(onHideMapNode).toHaveBeenNthCalledWith(2, 'service-18')
+    expect(search).toHaveAttribute('aria-expanded', 'true')
   })
 })
 
