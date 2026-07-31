@@ -937,7 +937,9 @@ export function MapPage() {
             onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
             onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
             onPaneClick={clearSelection}
-            minZoom={visibleGraphNodes.length > 24 ? 0.12 : 0.2}
+            minZoom={visibleGraphNodes.length > 48
+              ? 0.08
+              : visibleGraphNodes.length > 24 ? 0.12 : 0.2}
             maxZoom={1.8}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#d9deea" />

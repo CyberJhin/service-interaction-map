@@ -201,6 +201,119 @@ describe('radialLayout', () => {
     ))).toBe(true)
   })
 
+  it('places a dense child hub and its neighbors in a separate local sector', () => {
+    const regularNeighbors = Array.from({ length: 30 }, (_, index) => ({
+      id: `primary-neighbor-${String(index + 1).padStart(2, '0')}`,
+      level: 1,
+      width: 220,
+      height: 72,
+    }))
+    const secondaryHub = {
+      id: 'secondary-hub',
+      level: 1,
+      width: 220,
+      height: 72,
+    }
+    const secondaryNeighbors = Array.from({ length: 30 }, (_, index) => ({
+      id: `secondary-neighbor-${String(index + 1).padStart(2, '0')}`,
+      level: 2,
+      width: 220,
+      height: 72,
+    }))
+    const baseNodes = [
+      { id: 'root', level: 0, width: 260, height: 90 },
+      ...regularNeighbors,
+      secondaryHub,
+    ]
+    const baseEdges = [...regularNeighbors, secondaryHub].map((node, index) => ({
+      id: `root-${index}`,
+      source: 'root',
+      target: node.id,
+    }))
+    const expandedNodes = [...baseNodes, ...secondaryNeighbors]
+    const expandedEdges = [
+      ...baseEdges,
+      ...secondaryNeighbors.map((node, index) => ({
+        id: `secondary-${index}`,
+        source: secondaryHub.id,
+        target: node.id,
+      })),
+    ]
+
+    const initial = radialLayout(baseNodes, baseEdges)
+    const expanded = radialLayout(expandedNodes, expandedEdges)
+
+    regularNeighbors.forEach((node) => {
+      expect(expanded[node.id]).toEqual(initial[node.id])
+    })
+    expect(centerRadius(secondaryHub, expanded[secondaryHub.id]))
+      .toBeGreaterThan(Math.max(...regularNeighbors.map(
+        (node) => centerRadius(node, expanded[node.id]),
+      )))
+
+    const rootCenter = nodeCenter(baseNodes[0], expanded.root)
+    const hubCenter = nodeCenter(secondaryHub, expanded[secondaryHub.id])
+    const meanDistanceToHub = secondaryNeighbors.reduce((sum, node) => (
+      sum + pointDistance(nodeCenter(node, expanded[node.id]), hubCenter)
+    ), 0) / secondaryNeighbors.length
+    const meanDistanceToRoot = secondaryNeighbors.reduce((sum, node) => (
+      sum + pointDistance(nodeCenter(node, expanded[node.id]), rootCenter)
+    ), 0) / secondaryNeighbors.length
+    expect(meanDistanceToHub).toBeLessThan(meanDistanceToRoot / 2)
+    expectNoRectangleOverlaps(expandedNodes, expanded)
+  })
+
+  it('allocates independent sectors to multiple dense child hubs', () => {
+    const rootNode = { id: 'root', level: 0, width: 260, height: 90 }
+    const hubs = ['alpha-hub', 'beta-hub'].map((id) => ({
+      id,
+      level: 1,
+      width: 220,
+      height: 72,
+    }))
+    const regularNeighbors = Array.from({ length: 8 }, (_, index) => ({
+      id: `regular-${index}`,
+      level: 1,
+      width: 220,
+      height: 72,
+    }))
+    const branchNodes = hubs.flatMap((hub) => Array.from(
+      { length: 12 },
+      (_, index) => ({
+        id: `${hub.id}-child-${index}`,
+        level: 2,
+        width: 220,
+        height: 72,
+      }),
+    ))
+    const nodes = [rootNode, ...hubs, ...regularNeighbors, ...branchNodes]
+    const edges = [
+      ...[...hubs, ...regularNeighbors].map((node, index) => ({
+        id: `root-${index}`,
+        source: rootNode.id,
+        target: node.id,
+      })),
+      ...branchNodes.map((node, index) => ({
+        id: `branch-${index}`,
+        source: node.id.startsWith('alpha') ? hubs[0].id : hubs[1].id,
+        target: node.id,
+      })),
+    ]
+
+    const positions = radialLayout(nodes, edges)
+    const alphaCenter = nodeCenter(hubs[0], positions[hubs[0].id])
+    const betaCenter = nodeCenter(hubs[1], positions[hubs[1].id])
+    expect(pointDistance(alphaCenter, betaCenter)).toBeGreaterThan(1_000)
+    branchNodes.forEach((node) => {
+      const ownHub = node.id.startsWith('alpha') ? alphaCenter : betaCenter
+      const otherHub = node.id.startsWith('alpha') ? betaCenter : alphaCenter
+      const childCenter = nodeCenter(node, positions[node.id])
+      expect(pointDistance(childCenter, ownHub))
+        .toBeLessThan(pointDistance(childCenter, otherHub))
+    })
+    expectNoRectangleOverlaps(nodes, positions)
+  })
+
   it('lays out 200 nodes within the three second MVP budget', () => {
     const nodes = Array.from({ length: 200 }, (_, index) => ({
       id: index === 0 ? 'root' : `service-${index}`,
@@ -262,6 +375,23 @@ function centerRadius(
     position.x + node.width / 2,
     position.y + node.height / 2,
   )
+}
+
+function nodeCenter(
+  node: { width: number; height: number },
+  position: { x: number; y: number },
+) {
+  return {
+    x: position.x + node.width / 2,
+    y: position.y + node.height / 2,
+  }
+}
+
+function pointDistance(
+  left: { x: number; y: number },
+  right: { x: number; y: number },
+) {
+  return Math.hypot(left.x - right.x, left.y - right.y)
 }
 
 function expectNoRectangleOverlaps(

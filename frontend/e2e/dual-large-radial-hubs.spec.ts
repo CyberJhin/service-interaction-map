@@ -11,7 +11,7 @@ const primaryNeighbors = serviceIds('hub-a-neighbor-service', 30)
 const secondaryNeighbors = serviceIds('hub-b-neighbor-service', 30)
 
 test('keeps two connected dense hubs usable after expanding the second hub', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1280, height: 720 })
   const catalogId = await uploadCatalog(page)
   await page.goto(
     `/catalogs/${catalogId}/map?root=${primaryHub}&depth=1`
@@ -43,22 +43,26 @@ test('keeps two connected dense hubs usable after expanding the second hub', asy
     ...primaryNeighbors,
     ...secondaryNeighbors,
   ])
-  for (const nodeId of [primaryHub, secondaryHub, ...primaryNeighbors]) {
+  for (const nodeId of [primaryHub, ...primaryNeighbors]) {
     expect(expandedPositions[nodeId]).toEqual(initialPositions[nodeId])
   }
+  expect(centerRadius(expandedPositions[secondaryHub]))
+    .toBeGreaterThan(Math.max(...primaryNeighbors.map(
+      (nodeId) => centerRadius(expandedPositions[nodeId]),
+    )))
+  const secondaryHubCenter = centerPoint(expandedPositions[secondaryHub])
+  const primaryHubCenter = centerPoint(expandedPositions[primaryHub])
+  const meanSecondaryDistance = secondaryNeighbors.reduce((sum, nodeId) => (
+    sum + pointDistance(centerPoint(expandedPositions[nodeId]), secondaryHubCenter)
+  ), 0) / secondaryNeighbors.length
+  const meanRootDistance = secondaryNeighbors.reduce((sum, nodeId) => (
+    sum + pointDistance(centerPoint(expandedPositions[nodeId]), primaryHubCenter)
+  ), 0) / secondaryNeighbors.length
+  expect(meanSecondaryDistance).toBeLessThan(meanRootDistance / 2)
 
   await expect.poll(() => nodesOutsideCanvas(page)).toEqual([])
   expect(await nodeOverlaps(page)).toEqual([])
-  const edgeCardCrossings = await unrelatedEdgeCrossings(page)
-  test.info().annotations.push({
-    type: 'known-layout-limit',
-    description: `${edgeCardCrossings.length} edges cross unrelated service cards`,
-  })
-  // Keep the current limitation measurable until dense branches get a
-  // branch-aware layout. A better layout may reduce this value without
-  // requiring a test rewrite, while any regression above the known ceiling
-  // fails immediately.
-  expect(edgeCardCrossings.length).toBeLessThanOrEqual(15)
+  expect(await unrelatedEdgeCrossings(page)).toEqual([])
   await expect(page.locator('.layout-warning--error')).toHaveCount(0)
   expect(new URL(page.url()).searchParams.get('root')).toBe(primaryHub)
   expect(new URL(page.url()).searchParams.get('expanded')).toBe(secondaryHub)
@@ -95,9 +99,41 @@ async function graphPositions(
       const match = node?.style.transform.match(
         /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/,
       )
-      return [nodeId, { x: Number(match?.[1]), y: Number(match?.[2]) }]
+      return [
+        nodeId,
+        {
+          x: Number(match?.[1]),
+          y: Number(match?.[2]),
+          width: Number.parseFloat(node?.style.width ?? '0'),
+          height: Number.parseFloat(node?.style.height ?? '0'),
+        },
+      ]
     }),
   ), nodeIds)
+}
+
+function centerPoint(position: {
+  x: number
+  y: number
+  width: number
+  height: number
+}) {
+  return {
+    x: position.x + position.width / 2,
+    y: position.y + position.height / 2,
+  }
+}
+
+function centerRadius(position: Parameters<typeof centerPoint>[0]) {
+  const center = centerPoint(position)
+  return Math.hypot(center.x, center.y)
+}
+
+function pointDistance(
+  left: { x: number; y: number },
+  right: { x: number; y: number },
+) {
+  return Math.hypot(left.x - right.x, left.y - right.y)
 }
 
 async function nodeOverlaps(page: import('@playwright/test').Page) {
