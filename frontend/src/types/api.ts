@@ -168,3 +168,45 @@ export interface ServiceRelation {
   confidence: RelationConfidence
   diagnostics: Diagnostic[]
 }
+
+export interface SavedMapViewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+export interface SavedMapState {
+  schemaVersion: 1
+  rootServiceIds: string[]
+  depth: number
+  expandedServiceIds: string[]
+  hiddenServiceIds: string[]
+  protocols: RelationProtocol[]
+  direction: GraphDirection
+  layout: LayoutMode
+  viewport: SavedMapViewport
+  selectedElement: string | null
+}
+
+export interface SavedMap {
+  id: string
+  catalogId: string
+  name: string
+  description: string | null
+  state: SavedMapState
+  nodeCount: number
+  edgeCount: number
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateSavedMapRequest {
+  name: string
+  description?: string | null
+  state: SavedMapState
+}
+
+export interface UpdateSavedMapRequest extends CreateSavedMapRequest {
+  version: number
+}

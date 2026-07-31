@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Background,
   BackgroundVariant,
@@ -14,6 +14,7 @@ import {
   Download,
   Info,
   LoaderCircle,
+  Save,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -21,6 +22,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { DetailsPanel } from '../components/DetailsPanel'
 import { ExportDialog } from '../components/ExportDialog'
+import { SaveMapDialog } from '../components/SaveMapDialog'
 import { MapToolbar } from '../components/MapToolbar'
 import {
   ProtocolEdge,
@@ -47,6 +49,8 @@ import type {
   GraphResponse,
   LayoutMode,
   RelationProtocol,
+  SavedMapState,
+  SavedMapViewport,
 } from '../types/api'
 
 const nodeTypes = { service: ServiceNode }
@@ -80,6 +84,7 @@ interface MapNoticeState {
 
 export function MapPage() {
   const { catalogId = '' } = useParams()
+  const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [flow, setFlow] = useState<ReactFlowInstance<ServiceFlowNode, ProtocolFlowEdge> | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
@@ -88,10 +93,18 @@ export function MapPage() {
   const [optimisticExpandedParam, setOptimisticExpandedParam] = useState<string | null>(null)
   const [fitRequest, setFitRequest] = useState(0)
   const [notice, setNotice] = useState<MapNoticeState | null>(null)
+  const [saveDialogMode, setSaveDialogMode] = useState<'new' | 'copy' | null>(null)
+  const [savePending, setSavePending] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [viewport, setViewport] = useState<SavedMapViewport>({ x: 0, y: 0, zoom: 1 })
+  const [savedBaseline, setSavedBaseline] = useState<SavedMapState | null>(null)
   const mapCaptureRef = useRef<HTMLDivElement>(null)
   const hoverTargetRef = useRef<HoverTarget>(null)
   const pendingFocusNodeRef = useRef<string | null>(null)
   const fittedScopeRef = useRef('')
+  const restoredSavedMapRef = useRef('')
+  const pendingViewportRef = useRef<SavedMapViewport | null>(null)
+  const pendingSelectedElementRef = useRef<string | null>(null)
   const lastGoodGraphRef = useRef<{ root: string; graph: GraphResponse } | null>(null)
   const selectedNodeId = useUiStore((state) => state.selectedNodeId)
   const selectedEdgeId = useUiStore((state) => state.selectedEdgeId)
@@ -101,6 +114,7 @@ export function MapPage() {
   const minimapVisible = useUiStore((state) => state.minimapVisible)
 
   const root = params.get('root') ?? ''
+  const savedMapId = params.get('savedMap') ?? ''
   const depth = clamp(Number(params.get('depth') ?? 1), 1, 5)
   const direction = parseDirection(params.get('direction'))
   const protocols = parseProtocols(params.get('protocols'))
@@ -138,15 +152,45 @@ export function MapPage() {
     enabled: Boolean(catalogId),
   })
 
+  const savedMapQuery = useQuery({
+    queryKey: ['saved-map', catalogId, savedMapId],
+    queryFn: () => api.savedMap(catalogId, savedMapId),
+    enabled: Boolean(catalogId && savedMapId),
+  })
+
+  useEffect(() => {
+    const savedMap = savedMapQuery.data
+    if (!savedMap) return
+    const restoreKey = `${savedMap.id}|${savedMap.version}`
+    if (restoredSavedMapRef.current === restoreKey) return
+    restoredSavedMapRef.current = restoreKey
+    pendingViewportRef.current = savedMap.state.viewport
+    pendingSelectedElementRef.current = savedMap.state.selectedElement
+    setViewport(savedMap.state.viewport)
+    setSavedBaseline(savedMap.state)
+    setOptimisticExpandedParam(savedMap.state.expandedServiceIds.join(','))
+    clearSelection()
+    setParams({
+      savedMap: savedMap.id,
+      root: savedMap.state.rootServiceIds[0] ?? '',
+      depth: String(savedMap.state.depth),
+      direction: savedMap.state.direction,
+      protocols: savedMap.state.protocols.join(','),
+      layout: savedMap.state.layout,
+      expanded: savedMap.state.expandedServiceIds.join(','),
+      hidden: savedMap.state.hiddenServiceIds.join(','),
+    }, { replace: true })
+  }, [clearSelection, savedMapQuery.data, setParams])
+
   useEffect(() => {
     if (params.has('search')) updateParams({ search: '' }, true)
   }, [params, updateParams])
 
   useEffect(() => {
-    if (!root && servicesQuery.data?.length) {
+    if (!savedMapId && !root && servicesQuery.data?.length) {
       updateParams({ root: servicesQuery.data.find((service) => service.resolved)?.id ?? '' }, true)
     }
-  }, [root, servicesQuery.data, updateParams])
+  }, [root, savedMapId, servicesQuery.data, updateParams])
 
   const expandedNodeIds = useMemo(() => {
     if (depth !== 1 || !servicesQuery.data) return []
@@ -613,7 +657,13 @@ export function MapPage() {
       fittedScopeRef.current === scope
     ) return
     const timeout = window.setTimeout(() => {
-      flow.fitView({ padding: 0.2 })
+      const savedViewport = pendingViewportRef.current
+      if (savedViewport) {
+        void flow.setViewport(savedViewport, { duration: 0 })
+        pendingViewportRef.current = null
+      } else {
+        flow.fitView({ padding: 0.2 })
+      }
       fittedScopeRef.current = scope
     }, 50)
     return () => window.clearTimeout(timeout)
@@ -863,6 +913,98 @@ export function MapPage() {
     return () => window.clearTimeout(timeout)
   }, [focusMapNode, layoutState.pending, visibleGraphNodes])
 
+  const currentSavedState = useMemo<SavedMapState>(() => ({
+    schemaVersion: 1,
+    rootServiceIds: root ? [root] : [],
+    depth,
+    expandedServiceIds: depth === 1 ? [...expandedNodeIds].sort() : [],
+    hiddenServiceIds: [...hiddenNodeIds].sort(),
+    protocols: [...protocols].sort() as RelationProtocol[],
+    direction,
+    layout,
+    viewport: normalizeViewport(viewport),
+    selectedElement: selectedNodeId
+      ? `node:${selectedNodeId}`
+      : selectedEdgeId ? `edge:${selectedEdgeId}` : null,
+  }), [depth, direction, expandedNodeIds, hiddenNodeIds, layout, protocols, root, selectedEdgeId, selectedNodeId, viewport])
+  const dirty = Boolean(savedMapId && savedBaseline && (
+    comparableSavedState(currentSavedState) !== comparableSavedState(savedBaseline)
+  ))
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  useEffect(() => {
+    const selected = pendingSelectedElementRef.current
+    if (!selected || layoutState.pending) return
+    if (selected.startsWith('node:')) {
+      const id = selected.slice(5)
+      if (!visibleGraphNodes.some((node) => node.id === id)) return
+      selectNode(id)
+    } else if (selected.startsWith('edge:')) {
+      const id = selected.slice(5)
+      if (!visualEdgeGroups.some((edge) => edge.id === id)) return
+      selectEdge(id)
+    }
+    pendingSelectedElementRef.current = null
+  }, [layoutState.pending, selectEdge, selectNode, visibleGraphNodes, visualEdgeGroups])
+
+  const acceptSavedMap = useCallback((savedMap: Awaited<ReturnType<typeof api.createSavedMap>>) => {
+    restoredSavedMapRef.current = `${savedMap.id}|${savedMap.version}`
+    setSavedBaseline(savedMap.state)
+    setViewport(savedMap.state.viewport)
+    queryClient.setQueryData(['saved-map', catalogId, savedMap.id], savedMap)
+    void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
+    updateParams({ savedMap: savedMap.id })
+  }, [catalogId, queryClient, updateParams])
+
+  const saveExistingMap = async () => {
+    const savedMap = savedMapQuery.data
+    if (!savedMap || savePending || !root) return
+    setSavePending(true)
+    setSaveError('')
+    try {
+      const updated = await api.updateSavedMap(catalogId, savedMap.id, {
+        name: savedMap.name,
+        description: savedMap.description,
+        state: currentSavedState,
+        version: savedMap.version,
+      })
+      acceptSavedMap(updated)
+      setNotice({ type: 'success', title: 'Карта сохранена', message: 'Все изменения записаны.' })
+    } catch (value) {
+      const message = value instanceof Error ? value.message : 'Не удалось сохранить карту'
+      setSaveError(message)
+      setNotice({ type: 'error', title: 'Не удалось сохранить карту', message })
+    } finally {
+      setSavePending(false)
+    }
+  }
+
+  const createSavedMap = async (name: string, description: string) => {
+    if (!root || savePending) return
+    setSavePending(true)
+    setSaveError('')
+    try {
+      const created = await api.createSavedMap(catalogId, {
+        name,
+        description: description || null,
+        state: currentSavedState,
+      })
+      acceptSavedMap(created)
+      setSaveDialogMode(null)
+      setNotice({ type: 'success', title: 'Карта сохранена', message: 'Её можно открыть во вкладке «Сохранённые карты».' })
+    } catch (value) {
+      setSaveError(value instanceof Error ? value.message : 'Не удалось сохранить карту')
+    } finally {
+      setSavePending(false)
+    }
+  }
+
   const selectedNode = visibleGraphNodes.find((node) => node.id === selectedNodeId)
   const selectedEdges = visualEdgeGroups.find((edge) => edge.id === selectedEdgeId)?.relations
   const expandedCompactEdge = Boolean(selectedEdgeId && compactEdgeIds.has(selectedEdgeId))
@@ -871,10 +1013,34 @@ export function MapPage() {
     <AppShell
       catalogId={catalogId}
       title="Карта зависимостей"
+      context={savedMapQuery.data ? (
+        <span className={`save-status ${dirty ? 'save-status--dirty' : ''}`}>
+          <span className="status-dot" />
+          {dirty
+            ? 'Есть несохранённые изменения'
+            : `Сохранено ${formatSavedTime(savedMapQuery.data.updatedAt)} · ${savedMapQuery.data.name}`}
+        </span>
+      ) : undefined}
+      onBeforeNavigate={() => !dirty || window.confirm('На карте есть несохранённые изменения. Покинуть страницу без сохранения?')}
       actions={(
-        <button className="secondary-button" onClick={() => setExportOpen(true)} disabled={!graphData}>
-          <Download size={17} /> Экспорт
-        </button>
+        <>
+          {savedMapQuery.data && (
+            <button className="secondary-button" onClick={() => setSaveDialogMode('copy')} disabled={!graphData || savePending}>
+              Сохранить как
+            </button>
+          )}
+          <button
+            className="primary-button primary-button--header"
+            onClick={() => savedMapQuery.data ? void saveExistingMap() : setSaveDialogMode('new')}
+            disabled={!graphData || savePending || Boolean(savedMapQuery.data && !dirty)}
+          >
+            {savePending ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
+            {savedMapQuery.data ? 'Сохранить' : 'Сохранить карту'}
+          </button>
+          <button className="secondary-button" onClick={() => setExportOpen(true)} disabled={!graphData}>
+            <Download size={17} /> Экспорт
+          </button>
+        </>
       )}
     >
       <div className="map-workspace">
@@ -919,6 +1085,7 @@ export function MapPage() {
           {layoutState.warning && <div className="layout-warning">{layoutState.warning}</div>}
           {layoutState.error && <div className="layout-warning layout-warning--error">ELK fallback: {layoutState.error}</div>}
           {graphError && !graphData && <div className="map-state map-state--error">{graphError.message}</div>}
+          {savedMapQuery.isError && <div className="map-state map-state--error">Не удалось открыть сохранённую карту: {savedMapQuery.error.message}</div>}
           {graphData && visibleGraphNodes.length === 0 && <div className="map-state">Нет связей для выбранных фильтров</div>}
           {notice && <MapNotice notice={notice} onClose={() => setNotice(null)} />}
           <ReactFlow<ServiceFlowNode, ProtocolFlowEdge>
@@ -937,6 +1104,7 @@ export function MapPage() {
             onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
             onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
             onPaneClick={clearSelection}
+            onMoveEnd={(_, nextViewport) => setViewport(normalizeViewport(nextViewport))}
             minZoom={visibleGraphNodes.length > 48
               ? 0.08
               : visibleGraphNodes.length > 24 ? 0.12 : 0.2}
@@ -973,9 +1141,47 @@ export function MapPage() {
         root={root}
         jsonUrl={jsonExportUrl}
       />
+      <SaveMapDialog
+        open={saveDialogMode !== null}
+        title={saveDialogMode === 'copy' ? 'Сохранить как новую карту' : 'Сохранить карту'}
+        initialName={saveDialogMode === 'copy' ? `${savedMapQuery.data?.name ?? 'Карта'} — копия` : ''}
+        initialDescription={saveDialogMode === 'copy' ? savedMapQuery.data?.description : ''}
+        pending={savePending}
+        error={saveError}
+        onClose={() => {
+          if (!savePending) {
+            setSaveDialogMode(null)
+            setSaveError('')
+          }
+        }}
+        onSubmit={(name, description) => void createSavedMap(name, description)}
+      />
     </AppShell>
   )
 
+}
+
+function normalizeViewport(viewport: SavedMapViewport): SavedMapViewport {
+  return {
+    x: Math.round(viewport.x * 1000) / 1000,
+    y: Math.round(viewport.y * 1000) / 1000,
+    zoom: Math.round(viewport.zoom * 1000) / 1000,
+  }
+}
+
+function formatSavedTime(value: string) {
+  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+function comparableSavedState(state: SavedMapState) {
+  return JSON.stringify({
+    ...state,
+    rootServiceIds: [...state.rootServiceIds].sort(),
+    expandedServiceIds: [...state.expandedServiceIds].sort(),
+    hiddenServiceIds: [...state.hiddenServiceIds].sort(),
+    protocols: [...state.protocols].sort(),
+    viewport: normalizeViewport(state.viewport),
+  })
 }
 
 function clamp(value: number, min: number, max: number) {

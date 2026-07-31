@@ -1,0 +1,46 @@
+package com.servicegraph.catalog.savedmap.model
+
+import com.servicegraph.catalog.graph.model.GraphDirection
+import com.servicegraph.catalog.graph.model.RelationProtocol
+import java.time.Instant
+
+enum class SavedMapLayout {
+    RADIAL,
+    LAYERED,
+}
+
+data class SavedMapViewport(
+    val x: Double,
+    val y: Double,
+    val zoom: Double,
+)
+
+data class SavedMapState(
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val rootServiceIds: List<String>,
+    val depth: Int,
+    val expandedServiceIds: List<String> = emptyList(),
+    val hiddenServiceIds: List<String> = emptyList(),
+    val protocols: Set<RelationProtocol>,
+    val direction: GraphDirection,
+    val layout: SavedMapLayout,
+    val viewport: SavedMapViewport,
+    val selectedElement: String? = null,
+) {
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 1
+    }
+}
+
+data class SavedMap(
+    val id: String,
+    val catalogId: String,
+    val name: String,
+    val description: String?,
+    val state: SavedMapState,
+    val nodeCount: Int,
+    val edgeCount: Int,
+    val version: Long,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)

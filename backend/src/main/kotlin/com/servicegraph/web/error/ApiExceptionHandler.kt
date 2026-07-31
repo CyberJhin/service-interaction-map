@@ -6,6 +6,8 @@ import com.servicegraph.catalog.exception.CatalogNotReadyException
 import com.servicegraph.catalog.exception.UnknownAliasException
 import com.servicegraph.catalog.exception.UnknownBindingException
 import com.servicegraph.catalog.exception.UnknownServiceException
+import com.servicegraph.catalog.savedmap.exception.SavedMapNotFoundException
+import com.servicegraph.catalog.savedmap.exception.SavedMapVersionConflictException
 import com.servicegraph.parsing.archive.InvalidArchiveException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -23,6 +25,10 @@ class ApiExceptionHandler {
     fun notFound(error: CatalogNotFoundException, request: HttpServletRequest) =
         problem(HttpStatus.NOT_FOUND, "CATALOG_NOT_FOUND", error.message.orEmpty(), request)
 
+    @ExceptionHandler(SavedMapNotFoundException::class)
+    fun savedMapNotFound(error: SavedMapNotFoundException, request: HttpServletRequest) =
+        problem(HttpStatus.NOT_FOUND, "SAVED_MAP_NOT_FOUND", error.message.orEmpty(), request)
+
     @ExceptionHandler(
         UnknownServiceException::class,
         UnknownBindingException::class,
@@ -35,6 +41,10 @@ class ApiExceptionHandler {
     @ExceptionHandler(CatalogNotReadyException::class)
     fun notReady(error: CatalogNotReadyException, request: HttpServletRequest) =
         problem(HttpStatus.CONFLICT, "CATALOG_NOT_READY", error.message.orEmpty(), request)
+
+    @ExceptionHandler(SavedMapVersionConflictException::class)
+    fun savedMapConflict(error: SavedMapVersionConflictException, request: HttpServletRequest) =
+        problem(HttpStatus.CONFLICT, "SAVED_MAP_VERSION_CONFLICT", error.message.orEmpty(), request)
 
     @ExceptionHandler(InvalidArchiveException::class)
     fun invalidArchive(error: InvalidArchiveException, request: HttpServletRequest) =

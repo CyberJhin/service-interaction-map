@@ -1,0 +1,48 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { SaveMapDialog } from './SaveMapDialog'
+
+describe('SaveMapDialog', () => {
+  it('requires a name and returns normalized form values', async () => {
+    const user = userEvent.setup()
+    const submit = vi.fn()
+    render(
+      <SaveMapDialog
+        open
+        title="Сохранить карту"
+        onClose={vi.fn()}
+        onSubmit={submit}
+      />,
+    )
+
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+    await user.type(screen.getByLabelText('Название'), '  Платёжный контур  ')
+    await user.type(screen.getByLabelText(/Описание/), '  Для анализа  ')
+    await user.click(save)
+
+    expect(submit).toHaveBeenCalledWith('Платёжный контур', 'Для анализа')
+  })
+
+  it('prefills a copy and blocks closing while saving', async () => {
+    const user = userEvent.setup()
+    const close = vi.fn()
+    render(
+      <SaveMapDialog
+        open
+        title="Сохранить как"
+        initialName="Карта — копия"
+        initialDescription="Описание"
+        pending
+        onClose={close}
+        onSubmit={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('Название')).toHaveValue('Карта — копия')
+    expect(screen.getByLabelText(/Описание/)).toHaveValue('Описание')
+    await user.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(close).not.toHaveBeenCalled()
+  })
+})

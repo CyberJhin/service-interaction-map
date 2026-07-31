@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   GitBranch,
   Map,
+  PanelsTopLeft,
   Upload,
 } from 'lucide-react'
 import type { PropsWithChildren, ReactNode } from 'react'
@@ -15,9 +16,11 @@ interface AppShellProps extends PropsWithChildren {
   catalogId: string
   title: string
   actions?: ReactNode
+  context?: ReactNode
+  onBeforeNavigate?: () => boolean
 }
 
-export function AppShell({ catalogId, title, actions, children }: AppShellProps) {
+export function AppShell({ catalogId, title, actions, context, onBeforeNavigate, children }: AppShellProps) {
   const navigate = useNavigate()
   const collapsed = useUiStore((state) => state.sidebarCollapsed)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
@@ -29,12 +32,15 @@ export function AppShell({ catalogId, title, actions, children }: AppShellProps)
   const items = [
     { to: `/catalogs/${catalogId}/map`, label: 'Карта', icon: Map },
     { to: `/catalogs/${catalogId}/services`, label: 'Сервисы', icon: Boxes },
+    { to: `/catalogs/${catalogId}/saved-maps`, label: 'Сохранённые карты', icon: PanelsTopLeft },
   ]
 
   return (
     <div className={`app-shell ${collapsed ? 'app-shell--collapsed' : ''}`}>
       <header className="app-header">
-        <button className="brand" onClick={() => navigate('/')} aria-label="На экран загрузки">
+        <button className="brand" onClick={() => {
+          if (onBeforeNavigate?.() !== false) navigate('/')
+        }} aria-label="На экран загрузки">
           <span className="brand__mark"><GitBranch size={20} /></span>
           <span className="brand__text">
             <strong>Service Interaction Map</strong>
@@ -42,8 +48,12 @@ export function AppShell({ catalogId, title, actions, children }: AppShellProps)
           </span>
         </button>
         <div className="app-header__context">
-          <span className={`status-dot status-dot--${status?.status.toLowerCase() ?? 'loading'}`} />
-          <span>{status?.status === 'READY' ? 'Каталог готов' : 'Загрузка состояния'}</span>
+          {context ?? (
+            <>
+              <span className={`status-dot status-dot--${status?.status.toLowerCase() ?? 'loading'}`} />
+              <span>{status?.status === 'READY' ? 'Каталог готов' : 'Загрузка состояния'}</span>
+            </>
+          )}
         </div>
         <div className="app-header__actions">{actions}</div>
       </header>
@@ -51,14 +61,18 @@ export function AppShell({ catalogId, title, actions, children }: AppShellProps)
       <aside className="sidebar">
         <nav aria-label="Основная навигация">
           {items.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => `nav-item ${isActive ? 'is-active' : ''}`}>
+            <NavLink key={to} to={to} onClick={(event) => {
+              if (onBeforeNavigate?.() === false) event.preventDefault()
+            }} className={({ isActive }) => `nav-item ${isActive ? 'is-active' : ''}`}>
               <Icon size={19} />
               <span>{label}</span>
             </NavLink>
           ))}
         </nav>
         <div className="sidebar__footer">
-          <button className="nav-item" onClick={() => navigate('/')}>
+          <button className="nav-item" onClick={() => {
+            if (onBeforeNavigate?.() !== false) navigate('/')
+          }}>
             <Upload size={19} />
             <span>Новый каталог</span>
           </button>

@@ -440,6 +440,13 @@ POST   /api/v1/catalogs/{catalogId}/saved-maps/{savedMapId}/migration-preview
 
 ## 18. Зафиксированный план реализации
 
+Текущий статус ветки `codex/saved-maps-mvp`:
+
+- этапы 1–4 реализованы;
+- на этапе 5 пройдены backend/frontend-тесты, production build и ручной браузерный
+  сценарий создания, открытия, восстановления viewport, изменения и повторного сохранения;
+- offline-архив намеренно остаётся отдельной операцией поставки по запросу.
+
 ### Этап 1. Backend и файловое хранение
 
 - модель `SavedMap` и `SavedMapState` со `schemaVersion = 1`;

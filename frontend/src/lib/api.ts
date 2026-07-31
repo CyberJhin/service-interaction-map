@@ -5,6 +5,9 @@ import type {
   GraphResponse,
   LayoutMode,
   RelationProtocol,
+  SavedMap,
+  CreateSavedMapRequest,
+  UpdateSavedMapRequest,
   ServiceRelation,
   ServiceDetails,
   ServiceSource,
@@ -91,4 +94,38 @@ export const api = {
 
   relation: (catalogId: string, relationId: string) =>
     request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}`),
+
+  savedMaps: (catalogId: string, query?: string) => {
+    const params = new URLSearchParams()
+    if (query?.trim()) params.set('query', query.trim())
+    const suffix = params.size ? `?${params}` : ''
+    return request<SavedMap[]>(`/api/v1/catalogs/${catalogId}/saved-maps${suffix}`)
+  },
+
+  savedMap: (catalogId: string, savedMapId: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`),
+
+  createSavedMap: (catalogId: string, body: CreateSavedMapRequest) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  updateSavedMap: (catalogId: string, savedMapId: string, body: UpdateSavedMapRequest) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  copySavedMap: (catalogId: string, savedMapId: string, name?: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/copies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name?.trim() || null }),
+    }),
+
+  deleteSavedMap: (catalogId: string, savedMapId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, { method: 'DELETE' }),
 }
