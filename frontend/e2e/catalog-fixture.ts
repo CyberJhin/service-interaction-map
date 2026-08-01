@@ -71,7 +71,7 @@ spring:
 `),
   })
 
-  await page.goto('/')
+  await page.goto('/catalogs/new')
   await page.locator('input[type=file]').setInputFiles({
     name: 'service-map-e2e.zip',
     mimeType: 'application/zip',

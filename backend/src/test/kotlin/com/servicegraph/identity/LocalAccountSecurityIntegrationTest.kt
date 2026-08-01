@@ -15,8 +15,10 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -72,6 +74,7 @@ class LocalAccountSecurityIntegrationTest {
             jsonPath("$.user.role") { value("ADMIN") }
         }.andReturn()
         val adminSession = setup.request.session as MockHttpSession
+        val adminId = json(setup.response.contentAsString)["user"]["id"].asText()
 
         mockMvc.post("/api/v1/auth/setup") {
             with(csrf())
@@ -127,6 +130,67 @@ class LocalAccountSecurityIntegrationTest {
             status { isForbidden() }
             jsonPath("$.code") { value("ACCESS_DENIED") }
         }
+        mockMvc.get("/api/v1/catalogs") { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(0) }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/status", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isForbidden() }
+        }
+        mockMvc.put("/api/v1/catalogs/{id}/members", catalogId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","role":"VIEWER"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.username") { value("analyst") }
+            jsonPath("$.role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/catalogs") { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].catalogId") { value(catalogId) }
+            jsonPath("$[0].role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/status", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/members", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isForbidden() }
+        }
+        mockMvc.multipart("/api/v1/catalogs/{id}/revisions", catalogId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            file(MockMultipartFile("file", "revision.zip", "application/zip", catalogZip()))
+        }.andExpect { status { isForbidden() } }
+        mockMvc.put("/api/v1/catalogs/{id}/members", catalogId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","role":"EDITOR"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.role") { value("EDITOR") }
+        }
+        mockMvc.multipart("/api/v1/catalogs/{id}/revisions", catalogId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            file(MockMultipartFile("file", "revision.zip", "application/zip", changedCatalogZip()))
+        }.andExpect { status { isCreated() } }
+        mockMvc.put("/api/v1/catalogs/{id}/members", catalogId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","role":"VIEWER"}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.delete("/api/v1/catalogs/{id}/members/{userId}", catalogId, adminId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+        }.andExpect {
+            status { isBadRequest() }
+        }
         mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
             status { isOk() }
             jsonPath("$.length()") { value(0) }
@@ -154,6 +218,10 @@ class LocalAccountSecurityIntegrationTest {
             jsonPath("$.length()") { value(1) }
             jsonPath("$[0].name") { value("Admin workspace") }
         }
+        mockMvc.delete("/api/v1/catalogs/{id}", catalogId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+        }.andExpect { status { isForbidden() } }
     }
 
     private fun adminSetup() =
@@ -169,6 +237,14 @@ class LocalAccountSecurityIntegrationTest {
         mapOf(
             "orders-service/config.yaml" to "spring:\n  application:\n    name: orders-service\nintegration:\n  billing-service:\n    base-url: http://billing-service",
             "billing-service/config.yaml" to "spring:\n  application:\n    name: billing-service",
+        ),
+    )
+
+    private fun changedCatalogZip() = zip(
+        mapOf(
+            "orders-service/config.yaml" to "spring:\n  application:\n    name: orders-service\nintegration:\n  billing-service:\n    base-url: http://billing-service\n  audit-service:\n    base-url: http://audit-service",
+            "billing-service/config.yaml" to "spring:\n  application:\n    name: billing-service",
+            "audit-service/config.yaml" to "spring:\n  application:\n    name: audit-service",
         ),
     )
 

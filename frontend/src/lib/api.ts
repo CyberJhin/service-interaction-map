@@ -1,6 +1,9 @@
 import type {
   CatalogImportResponse,
   CatalogStatusResponse,
+  CatalogSummary,
+  CatalogMember,
+  CatalogRole,
   CatalogRevision,
   CatalogRevisionComparison,
   GraphDirection,
@@ -98,6 +101,8 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }),
 
+  catalogs: () => request<CatalogSummary[]>('/api/v1/catalogs'),
+
   async importCatalog(file: File, name?: string): Promise<CatalogImportResponse> {
     const body = new FormData()
     body.append('file', file)
@@ -107,6 +112,17 @@ export const api = {
 
   status: (catalogId: string) =>
     request<CatalogStatusResponse>(`/api/v1/catalogs/${catalogId}/status`),
+
+  catalogMembers: (catalogId: string) =>
+    request<CatalogMember[]>(`/api/v1/catalogs/${catalogId}/members`),
+
+  setCatalogMember: (catalogId: string, body: { username: string; role: CatalogRole }) =>
+    request<CatalogMember>(`/api/v1/catalogs/${catalogId}/members`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  removeCatalogMember: (catalogId: string, userId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 
   revisions: (catalogId: string) =>
     request<CatalogRevision[]>(`/api/v1/catalogs/${catalogId}/revisions`),

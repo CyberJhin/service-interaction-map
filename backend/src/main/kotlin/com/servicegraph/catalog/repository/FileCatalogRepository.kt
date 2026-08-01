@@ -35,6 +35,15 @@ class FileCatalogRepository(
         Files.createDirectories(catalogsRoot)
     }
 
+    override fun list(): List<PersistedCatalog> = Files.list(catalogsRoot).use { paths ->
+        paths.filter(Files::isDirectory)
+            .map { it.resolve("normalized-catalog.json") }
+            .filter { it.exists() }
+            .map { file -> Files.newInputStream(file).use { objectMapper.readValue<PersistedCatalog>(it) } }
+            .sorted(compareByDescending<PersistedCatalog> { it.updatedAt })
+            .toList()
+    }
+
     override fun create(catalogId: String): Path {
         val directory = catalogDirectory(catalogId)
         Files.createDirectory(directory)

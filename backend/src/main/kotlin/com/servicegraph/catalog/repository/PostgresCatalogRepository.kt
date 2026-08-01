@@ -23,6 +23,11 @@ class PostgresCatalogRepository(
     private val objectMapper: ObjectMapper,
     private val storage: CatalogSourceStorage,
 ) : CatalogRepository {
+    override fun list(): List<PersistedCatalog> = jdbc.query(
+        "SELECT snapshot FROM catalog ORDER BY updated_at DESC",
+        { rs, _ -> objectMapper.readValue<PersistedCatalog>(rs.getString("snapshot")) },
+    )
+
     override fun create(catalogId: String): Path = storage.createCatalog(catalogId)
 
     override fun storeSource(catalogId: String, input: InputStream): Path = storage.storeActive(catalogId, input)

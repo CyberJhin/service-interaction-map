@@ -28,6 +28,7 @@ class LocalUserService(
         if (repository.count() != 0) throw InitialSetupAlreadyCompletedException()
         val user = createInternal(request.username, request.displayName, request.password, UserRole.ADMIN)
         repository.claimLegacySavedMaps(user)
+        repository.claimLegacyCatalogs(user)
         return user
     }
 
@@ -38,6 +39,9 @@ class LocalUserService(
     fun list(): List<LocalUser> = repository.list()
 
     fun find(id: String): LocalUser = repository.findById(id) ?: throw LocalUserNotFoundException(id)
+
+    fun findByUsername(username: String): LocalUser = repository.findByUsername(username.trim().lowercase())
+        ?: throw LocalUserNotFoundException(username)
 
     private fun createInternal(
         rawUsername: String,

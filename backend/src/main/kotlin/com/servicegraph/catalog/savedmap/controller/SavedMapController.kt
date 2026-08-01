@@ -8,6 +8,7 @@ import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationPreviewResponse
 import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationRequest
 import com.servicegraph.catalog.savedmap.dto.toResponse
 import com.servicegraph.catalog.savedmap.service.SavedMapService
+import com.servicegraph.catalog.access.service.CatalogAccessService
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -25,18 +26,23 @@ import java.net.URI
 @RequestMapping("/api/v1/catalogs/{catalogId}/saved-maps")
 class SavedMapController(
     private val service: SavedMapService,
+    private val access: CatalogAccessService,
 ) {
     @GetMapping
     fun list(
         @PathVariable catalogId: String,
         @RequestParam(required = false) query: String?,
-    ): List<SavedMapResponse> = service.list(catalogId, query).map { it.toResponse() }
+    ): List<SavedMapResponse> {
+        access.requireViewer(catalogId)
+        return service.list(catalogId, query).map { it.toResponse() }
+    }
 
     @PostMapping
     fun create(
         @PathVariable catalogId: String,
         @Valid @RequestBody request: CreateSavedMapRequest,
     ): ResponseEntity<SavedMapResponse> {
+        access.requireViewer(catalogId)
         val savedMap = service.create(catalogId, request)
         return ResponseEntity.created(
             URI.create("/api/v1/catalogs/$catalogId/saved-maps/${savedMap.id}"),
@@ -47,14 +53,20 @@ class SavedMapController(
     fun get(
         @PathVariable catalogId: String,
         @PathVariable savedMapId: String,
-    ): SavedMapResponse = service.get(catalogId, savedMapId).toResponse()
+    ): SavedMapResponse {
+        access.requireViewer(catalogId)
+        return service.get(catalogId, savedMapId).toResponse()
+    }
 
     @PutMapping("/{savedMapId}")
     fun update(
         @PathVariable catalogId: String,
         @PathVariable savedMapId: String,
         @Valid @RequestBody request: UpdateSavedMapRequest,
-    ): SavedMapResponse = service.update(catalogId, savedMapId, request).toResponse()
+    ): SavedMapResponse {
+        access.requireViewer(catalogId)
+        return service.update(catalogId, savedMapId, request).toResponse()
+    }
 
     @PostMapping("/{savedMapId}/copies")
     fun copy(
@@ -62,6 +74,7 @@ class SavedMapController(
         @PathVariable savedMapId: String,
         @Valid @RequestBody request: CopySavedMapRequest = CopySavedMapRequest(),
     ): ResponseEntity<SavedMapResponse> {
+        access.requireViewer(catalogId)
         val savedMap = service.copy(catalogId, savedMapId, request)
         return ResponseEntity.created(
             URI.create("/api/v1/catalogs/$catalogId/saved-maps/${savedMap.id}"),
@@ -73,7 +86,10 @@ class SavedMapController(
         @PathVariable catalogId: String,
         @PathVariable savedMapId: String,
         @Valid @RequestBody request: SavedMapMigrationRequest = SavedMapMigrationRequest(),
-    ): SavedMapMigrationPreviewResponse = service.migrationPreview(catalogId, savedMapId, request)
+    ): SavedMapMigrationPreviewResponse {
+        access.requireViewer(catalogId)
+        return service.migrationPreview(catalogId, savedMapId, request)
+    }
 
     @PostMapping("/{savedMapId}/migration-copies")
     fun migrationCopy(
@@ -81,6 +97,7 @@ class SavedMapController(
         @PathVariable savedMapId: String,
         @Valid @RequestBody request: SavedMapMigrationRequest = SavedMapMigrationRequest(),
     ): ResponseEntity<SavedMapResponse> {
+        access.requireViewer(catalogId)
         val savedMap = service.migrationCopy(catalogId, savedMapId, request)
         return ResponseEntity.created(
             URI.create("/api/v1/catalogs/$catalogId/saved-maps/${savedMap.id}"),
@@ -92,6 +109,7 @@ class SavedMapController(
         @PathVariable catalogId: String,
         @PathVariable savedMapId: String,
     ): ResponseEntity<Void> {
+        access.requireViewer(catalogId)
         service.delete(catalogId, savedMapId)
         return ResponseEntity.noContent().build()
     }

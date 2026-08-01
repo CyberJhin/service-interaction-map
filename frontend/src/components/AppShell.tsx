@@ -8,10 +8,11 @@ import {
   History,
   LogOut,
   Shield,
+  KeyRound,
   UserRound,
 } from 'lucide-react'
 import type { PropsWithChildren, ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/authState'
@@ -27,6 +28,7 @@ interface AppShellProps extends PropsWithChildren {
 
 export function AppShell({ catalogId, title, actions, context, onBeforeNavigate, children }: AppShellProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { session, logout } = useAuth()
   const collapsed = useUiStore((state) => state.sidebarCollapsed)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
@@ -40,14 +42,18 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
     { to: `/catalogs/${catalogId}/services`, label: 'Сервисы', icon: Boxes },
     { to: `/catalogs/${catalogId}/saved-maps`, label: 'Сохранённые карты', icon: PanelsTopLeft },
     { to: `/catalogs/${catalogId}/revisions`, label: 'Ревизии', icon: History },
+    ...(status?.role === 'OWNER' && session?.user?.id !== 'local-development'
+      ? [{ to: `/catalogs/${catalogId}/access`, label: 'Доступ', icon: KeyRound }]
+      : []),
   ]
+  const returnTo = `${location.pathname}${location.search}`
 
   return (
     <div className={`app-shell ${collapsed ? 'app-shell--collapsed' : ''}`}>
       <header className="app-header">
         <button className="brand" onClick={() => {
           if (onBeforeNavigate?.() !== false) navigate('/')
-        }} aria-label="На экран загрузки">
+        }} aria-label="К списку каталогов">
           <span className="brand__mark"><GitBranch size={20} /></span>
           <span className="brand__text">
             <strong>Service Interaction Map</strong>
@@ -65,7 +71,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
         <div className="app-header__actions">
           {actions}
           {session?.user && <div className="account-controls">
-            {session.user.role === 'ADMIN' && session.user.id !== 'local-development' && <NavLink className="icon-button" to="/users" title="Пользователи"><Shield size={17} /></NavLink>}
+            {session.user.role === 'ADMIN' && session.user.id !== 'local-development' && <NavLink className="icon-button" to={`/users?returnTo=${encodeURIComponent(returnTo)}`} title="Пользователи"><Shield size={17} /></NavLink>}
             <span className="account-chip"><UserRound size={16} /><span><strong>{session.user.displayName}</strong><small>@{session.user.username}</small></span></span>
             {session.user.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => {
               if (onBeforeNavigate?.() === false) return
@@ -88,7 +94,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
         </nav>
         <div className="sidebar__footer">
           <button className="nav-item" onClick={() => {
-            if (onBeforeNavigate?.() !== false) navigate('/')
+            if (onBeforeNavigate?.() !== false) navigate('/catalogs/new')
           }}>
             <Upload size={19} />
             <span>Новый каталог</span>

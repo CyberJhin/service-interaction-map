@@ -269,6 +269,28 @@ Local-account verification on 2026-08-01:
 - unauthenticated catalog access returned 401, setup without CSRF returned 403,
   and the application deliberately remains in first-run state with no default credentials.
 
+## Stage 11: multiple catalogs and catalog-scoped access
+
+- [x] The authenticated home page lists every catalog visible to the current user.
+- [x] Any authenticated user can create a catalog and becomes its OWNER.
+- [x] OWNER grants VIEWER, EDITOR or OWNER access by an existing local username.
+- [x] VIEWER can read the catalog and maintain private saved maps.
+- [x] EDITOR can also upload revisions and change catalog configuration.
+- [x] OWNER can also manage access and delete the catalog; the last owner cannot be removed.
+- [x] Global administrators can manage all catalogs without a separate membership row.
+- [x] Flyway V3 backfills legacy catalogs to the earliest administrator.
+- [x] Navigation returns from global user administration to the originating catalog.
+
+Catalog-access verification on 2026-08-01:
+
+- backend: 65 tests passed from a clean rerun, including PostgreSQL 16 migration,
+  catalog isolation, VIEWER denial, EDITOR revision upload and last-owner protection;
+- frontend: 57 unit tests passed; ESLint passed; production Vite output was generated;
+- Playwright: all 19 catalog, graph, revision and saved-map scenarios passed, including
+  the multi-catalog workspace home and visual baselines at three viewport sizes;
+- live Docker PostgreSQL upgraded from Flyway V2 to V3 with all 15 catalogs preserved,
+  15 owner memberships created and zero catalogs left without an owner.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

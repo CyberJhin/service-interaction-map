@@ -14,6 +14,11 @@ export function RevisionsPage() {
     queryKey: ['catalog-revisions', catalogId],
     queryFn: () => api.revisions(catalogId),
   })
+  const status = useQuery({
+    queryKey: ['catalog-status', catalogId],
+    queryFn: () => api.status(catalogId),
+  })
+  const canEdit = Boolean(status.data && status.data.role !== 'VIEWER')
   const ordered = revisions.data ?? []
   const active = ordered.find((revision) => revision.active)
   const previous = ordered.find((revision) => !revision.active)
@@ -46,7 +51,7 @@ export function RevisionsPage() {
   return (
     <AppShell catalogId={catalogId} title="Ревизии каталога">
       <section className="revision-layout">
-        <div className="content-card revision-upload-card">
+        {canEdit && <div className="content-card revision-upload-card">
           <div>
             <p className="eyebrow">Обновление каталога</p>
             <h2>Загрузить новую ревизию</h2>
@@ -58,7 +63,7 @@ export function RevisionsPage() {
           <button className="primary-button" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>
             <UploadCloud size={18} /> {upload.isPending ? 'Проверяем и создаём ревизию…' : 'Создать ревизию'}
           </button>
-        </div>
+        </div>}
 
         <div className="content-card revision-history-card">
           <div className="content-toolbar"><div><h2>История</h2><p className="muted">Неизменяемые снимки загруженных конфигураций.</p></div></div>

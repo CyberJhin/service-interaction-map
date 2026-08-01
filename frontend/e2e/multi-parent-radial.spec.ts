@@ -134,7 +134,7 @@ async function importDemoCatalog(
   page: import('@playwright/test').Page,
   name: string,
 ) {
-  await page.goto('/')
+  await page.goto('/catalogs/new')
   await page.locator('input[type=file]').setInputFiles(archivePath)
   await page.getByLabel('Название каталога необязательно').fill(name)
   await page.getByRole('button', { name: 'Построить карту' }).click()

@@ -1,4 +1,5 @@
 export type CatalogStatus = 'PROCESSING' | 'READY' | 'FAILED'
+export type CatalogRole = 'VIEWER' | 'EDITOR' | 'OWNER'
 export type GraphDirection = 'OUTGOING' | 'INCOMING' | 'BOTH'
 export type RelationProtocol = 'REST' | 'KAFKA' | 'RABBITMQ' | 'MESSAGING' | 'UNKNOWN'
 export type RelationConfidence = 'HIGH' | 'MEDIUM' | 'LOW'
@@ -50,6 +51,26 @@ export interface CatalogStatusResponse {
   updatedAt: string
   currentRevisionId: string | null
   currentRevisionNumber: number
+  role: CatalogRole
+}
+
+export interface CatalogSummary {
+  catalogId: string
+  name: string | null
+  status: CatalogStatus
+  summary: ImportSummary | null
+  currentRevisionNumber: number
+  updatedAt: string
+  role: CatalogRole
+}
+
+export interface CatalogMember {
+  userId: string
+  username: string
+  displayName: string
+  role: CatalogRole
+  createdAt: string
+  updatedAt: string
 }
 
 export interface CatalogRevision {

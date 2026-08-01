@@ -2,6 +2,7 @@ package com.servicegraph.catalog.dto
 
 import com.servicegraph.catalog.model.CatalogStatus
 import com.servicegraph.catalog.model.ImportSummary
+import com.servicegraph.catalog.access.model.CatalogRole
 import java.time.Instant
 
 data class CatalogImportResponse(
@@ -22,4 +23,5 @@ data class CatalogStatusResponse(
     val updatedAt: Instant,
     val currentRevisionId: String? = null,
     val currentRevisionNumber: Int = 1,
+    val role: CatalogRole = CatalogRole.OWNER,
 )

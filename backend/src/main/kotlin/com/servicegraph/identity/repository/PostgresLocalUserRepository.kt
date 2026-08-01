@@ -73,6 +73,19 @@ class PostgresLocalUserRepository(
         )
     }
 
+    override fun claimLegacyCatalogs(user: LocalUser) {
+        jdbc.update(
+            """
+            INSERT INTO catalog_membership
+                (catalog_id, user_id, role, granted_by_id, created_at, updated_at)
+            SELECT id, ?, 'OWNER', ?, now(), now() FROM catalog
+            ON CONFLICT (catalog_id, user_id) DO NOTHING
+            """.trimIndent(),
+            user.id,
+            user.id,
+        )
+    }
+
     private fun map(rs: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = LocalUser(
         id = rs.getString("id"),
         username = rs.getString("username"),

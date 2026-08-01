@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Shield, UserPlus, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authState'
 import { api } from '../lib/api'
 import type { UserRole } from '../types/api'
 
 export function UsersPage() {
   const { session } = useAuth()
+  const [searchParams] = useSearchParams()
+  const requestedReturnTo = searchParams.get('returnTo')
+  const returnTo = requestedReturnTo?.startsWith('/catalogs/') ? requestedReturnTo : '/'
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const users = useQuery({ queryKey: ['users'], queryFn: api.users, enabled: session?.user?.role === 'ADMIN' })
@@ -15,7 +18,7 @@ export function UsersPage() {
   return <main className="users-screen">
     <header className="users-header">
       <div><p className="eyebrow">Администрирование</p><h1>Пользователи</h1><p className="muted">Локальные аккаунты и доступ к личным рабочим картам.</p></div>
-      <div className="users-header__actions"><Link className="secondary-button" to="/"><ArrowLeft size={17} />К каталогам</Link><button className="primary-button" onClick={() => setOpen(true)}><UserPlus size={17} />Добавить</button></div>
+      <div className="users-header__actions"><Link className="secondary-button" to={returnTo}><ArrowLeft size={17} />{returnTo === '/' ? 'К каталогам' : 'Вернуться в каталог'}</Link><button className="primary-button" onClick={() => setOpen(true)}><UserPlus size={17} />Добавить</button></div>
     </header>
     <section className="content-card users-content">
       {users.isPending && <div className="empty-state">Загружаем пользователей…</div>}

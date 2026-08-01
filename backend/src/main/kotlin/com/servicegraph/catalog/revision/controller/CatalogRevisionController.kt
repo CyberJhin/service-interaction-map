@@ -4,6 +4,7 @@ import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
 import com.servicegraph.catalog.revision.dto.CatalogRevisionResponse
 import com.servicegraph.catalog.revision.dto.toResponse
 import com.servicegraph.catalog.revision.service.CatalogRevisionService
+import com.servicegraph.catalog.access.service.CatalogAccessService
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -18,16 +19,22 @@ import java.net.URI
 
 @RestController
 @RequestMapping("/api/v1/catalogs/{catalogId}/revisions")
-class CatalogRevisionController(private val service: CatalogRevisionService) {
+class CatalogRevisionController(
+    private val service: CatalogRevisionService,
+    private val access: CatalogAccessService,
+) {
     @GetMapping
-    fun list(@PathVariable catalogId: String): List<CatalogRevisionResponse> =
-        service.list(catalogId).map { it.toResponse() }
+    fun list(@PathVariable catalogId: String): List<CatalogRevisionResponse> {
+        access.requireViewer(catalogId)
+        return service.list(catalogId).map { it.toResponse() }
+    }
 
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun import(
         @PathVariable catalogId: String,
         @RequestPart("file") file: MultipartFile,
     ): ResponseEntity<CatalogRevisionResponse> {
+        access.requireEditor(catalogId)
         val revision = service.import(catalogId, file)
         return ResponseEntity.created(URI.create("/api/v1/catalogs/$catalogId/revisions/${revision.id}"))
             .body(revision.toResponse())
@@ -38,5 +45,8 @@ class CatalogRevisionController(private val service: CatalogRevisionService) {
         @PathVariable catalogId: String,
         @RequestParam from: String,
         @RequestParam to: String,
-    ): CatalogRevisionComparisonResponse = service.compare(catalogId, from, to)
+    ): CatalogRevisionComparisonResponse {
+        access.requireViewer(catalogId)
+        return service.compare(catalogId, from, to)
+    }
 }

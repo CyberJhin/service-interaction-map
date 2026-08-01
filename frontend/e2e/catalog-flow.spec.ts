@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test'
 import { longServiceName, uploadCatalog } from './catalog-fixture'
 
+test('lists the imported catalog on the workspace home', async ({ page }) => {
+  await uploadCatalog(page)
+  const catalogId = new URL(page.url()).pathname.split('/')[2]
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Каталоги сервисов' })).toBeVisible()
+  await expect(page.locator(`a[href="/catalogs/${catalogId}/map"]`)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Создать каталог' })).toHaveAttribute('href', '/catalogs/new')
+})
+
 test('upload, filter, inspect relation and open export', async ({ page }) => {
   await uploadCatalog(page)
   await expectHealthyLayout(page)

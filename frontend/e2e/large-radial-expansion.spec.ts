@@ -138,7 +138,7 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
 })
 
 async function uploadLargeCatalog(page: import('@playwright/test').Page) {
-  await page.goto('/')
+  await page.goto('/catalogs/new')
   await page.locator('input[type=file]').setInputFiles(archivePath)
   await page.getByLabel('Название каталога необязательно').fill('Large radial expansion')
   await page.getByRole('button', { name: 'Построить карту' }).click()

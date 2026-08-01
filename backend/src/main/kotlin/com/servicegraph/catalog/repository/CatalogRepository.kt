@@ -6,6 +6,8 @@ import java.io.InputStream
 import java.nio.file.Path
 
 interface CatalogRepository {
+    fun list(): List<PersistedCatalog>
+
     fun create(catalogId: String): Path
 
     fun storeSource(catalogId: String, input: InputStream): Path

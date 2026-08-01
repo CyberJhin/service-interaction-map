@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { ArrowRight, FileArchive, GitBranch, ShieldCheck, UploadCloud } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileArchive, GitBranch, ShieldCheck, UploadCloud } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../lib/api'
 
 export function UploadPage() {
@@ -67,6 +67,7 @@ export function UploadPage() {
       </section>
 
       <section className="upload-card">
+        <Link className="upload-back-link" to="/"><ArrowLeft size={16} />К каталогам</Link>
         <div>
           <p className="eyebrow">Новый каталог</p>
           <h2>Загрузите конфигурации сервисов</h2>

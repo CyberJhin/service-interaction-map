@@ -18,8 +18,8 @@ PNG, SVG, and normalized JSON export. Production packaging includes a non-root
 backend image, an nginx frontend with API proxy and security headers,
 configurable CORS, JSON logging, health checks, and persistent catalog storage.
 PostgreSQL-backed local accounts provide session authentication,
-administrator-managed users, and private saved-map workspaces with owner and
-author metadata.
+administrator-managed users, private saved-map workspaces, and catalog-scoped
+VIEWER, EDITOR and OWNER permissions.
 
 ## Run tests
 
@@ -110,9 +110,13 @@ Open `http://localhost:8088`. The frontend container proxies `/api` and
 On the first opening, the application redirects to `/setup`. Create the first
 administrator there; no default login or password exists. After setup, public
 registration is closed. Administrators create additional local accounts from
-the **Пользователи** page. Catalogs and revisions are shared, while each user
-sees only their own saved maps. Existing saved maps without an owner are
-assigned to the first administrator.
+the **Пользователи** page. Any authenticated user can create a catalog and
+becomes its owner. Owners grant access by login on the catalog's **Доступ**
+page: VIEWER can inspect the catalog and keep private saved maps, EDITOR can
+also upload revisions and edit catalog configuration, and OWNER can additionally
+manage members and delete the catalog. Global administrators can access and
+manage every catalog. Existing catalogs and unowned maps are assigned to the
+first administrator during upgrade.
 
 Authentication uses a server-side session and CSRF protection. For an HTTPS
 deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The

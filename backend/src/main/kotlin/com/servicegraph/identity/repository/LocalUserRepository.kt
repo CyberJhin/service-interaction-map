@@ -10,4 +10,5 @@ interface LocalUserRepository {
     fun list(): List<LocalUser>
     fun create(user: LocalUser): LocalUser
     fun claimLegacySavedMaps(user: LocalUser)
+    fun claimLegacyCatalogs(user: LocalUser)
 }

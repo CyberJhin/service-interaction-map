@@ -7,6 +7,7 @@ import com.servicegraph.catalog.dto.BindingOverrideResponse
 import com.servicegraph.catalog.dto.BindingSettingResponse
 import com.servicegraph.catalog.dto.CatalogSettingsResponse
 import com.servicegraph.catalog.service.CatalogService
+import com.servicegraph.catalog.access.service.CatalogAccessService
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/catalogs/{catalogId}")
 class CatalogConfigurationController(
     private val catalogService: CatalogService,
+    private val access: CatalogAccessService,
 ) {
     @PutMapping("/aliases/{logicalName}")
     fun updateAlias(
@@ -28,6 +30,7 @@ class CatalogConfigurationController(
         @PathVariable logicalName: String,
         @Valid @RequestBody request: AliasUpdateRequest,
     ): AliasUpdateResponse {
+        access.requireEditor(catalogId)
         val updated = catalogService.updateAlias(catalogId, logicalName, request.targetServiceId)
         return AliasUpdateResponse(
             logicalName = logicalName,
@@ -41,12 +44,14 @@ class CatalogConfigurationController(
         @PathVariable catalogId: String,
         @PathVariable logicalName: String,
     ): ResponseEntity<Void> {
+        access.requireEditor(catalogId)
         catalogService.deleteAlias(catalogId, logicalName)
         return ResponseEntity.noContent().build()
     }
 
     @GetMapping("/settings")
     fun settings(@PathVariable catalogId: String): CatalogSettingsResponse {
+        access.requireViewer(catalogId)
         val catalog = catalogService.get(catalogId)
         return CatalogSettingsResponse(
             aliases = catalog.aliases,
@@ -79,6 +84,7 @@ class CatalogConfigurationController(
         @PathVariable bindingName: String,
         @RequestBody request: BindingOverrideRequest,
     ): BindingOverrideResponse {
+        access.requireEditor(catalogId)
         val updated = catalogService.updateBindingOverride(
             catalogId,
             serviceId,
@@ -101,6 +107,7 @@ class CatalogConfigurationController(
         @PathVariable serviceId: String,
         @PathVariable bindingName: String,
     ): ResponseEntity<Void> {
+        access.requireEditor(catalogId)
         catalogService.deleteBindingOverride(catalogId, serviceId, bindingName)
         return ResponseEntity.noContent().build()
     }
