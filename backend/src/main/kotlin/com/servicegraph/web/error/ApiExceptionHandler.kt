@@ -67,7 +67,11 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(SavedMapVersionConflictException::class)
     fun savedMapConflict(error: SavedMapVersionConflictException, request: HttpServletRequest) =
-        problem(HttpStatus.CONFLICT, "SAVED_MAP_VERSION_CONFLICT", error.message.orEmpty(), request)
+        problem(HttpStatus.CONFLICT, "SAVED_MAP_VERSION_CONFLICT", error.message.orEmpty(), request).apply {
+            setProperty("savedMapId", error.savedMapId)
+            setProperty("expectedVersion", error.expectedVersion)
+            setProperty("actualVersion", error.actualVersion)
+        }
 
     @ExceptionHandler(SavedMapStateTooLargeException::class)
     fun savedMapStateTooLarge(error: SavedMapStateTooLargeException, request: HttpServletRequest) =

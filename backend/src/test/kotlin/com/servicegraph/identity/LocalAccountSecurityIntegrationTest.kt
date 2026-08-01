@@ -274,18 +274,78 @@ class LocalAccountSecurityIntegrationTest {
             with(reuseSession(analystSession))
             with(csrf())
             contentType = MediaType.APPLICATION_JSON
-            content = savedMapUpdateRequest("Admin workspace", 2)
+            content = savedMapUpdateRequest("Совместное изменение", 2)
         }.andExpect {
             status { isOk() }
             jsonPath("$.currentUserRole") { value("EDITOR") }
             jsonPath("$.updatedByName") { value("Аналитик") }
             jsonPath("$.version") { value(3) }
         }.andReturn()
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps/{mapId}/history", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(3) }
+            jsonPath("$[0].version") { value(3) }
+            jsonPath("$[0].changeType") { value("UPDATED") }
+            jsonPath("$[0].actorName") { value("Аналитик") }
+            jsonPath("$[2].changeType") { value("CREATED") }
+        }
+        val notification = mockMvc.get("/api/v1/notifications") { with(reuseSession(adminSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.unreadCount") { value(1) }
+            jsonPath("$.items[0].type") { value("MAP_CHANGED") }
+            jsonPath("$.items[0].savedMapId") { value(adminMapId) }
+        }.andReturn()
+        val notificationId = json(notification.response.contentAsString)["items"][0]["id"].asText()
+        mockMvc.post("/api/v1/notifications/{notificationId}/read", notificationId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+        }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/notifications") { with(reuseSession(adminSession)) }.andExpect {
+            jsonPath("$.unreadCount") { value(0) }
+            jsonPath("$.items[0].readAt") { isNotEmpty() }
+        }
+        val restored = mockMvc.post("/api/v1/catalogs/{id}/saved-maps/{mapId}/restore", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"sourceVersion":1,"expectedVersion":3}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.name") { value("Admin workspace") }
+            jsonPath("$.version") { value(4) }
+            jsonPath("$.visibility") { value("SHARED") }
+        }.andReturn()
+        mockMvc.get("/api/v1/notifications?unreadOnly=true") { with(reuseSession(adminSession)) }.andExpect {
+            jsonPath("$.unreadCount") { value(1) }
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].type") { value("MAP_RESTORED") }
+        }
+        mockMvc.post("/api/v1/catalogs/{id}/saved-maps/{mapId}/restore", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"sourceVersion":1,"expectedVersion":3}"""
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("SAVED_MAP_VERSION_CONFLICT") }
+            jsonPath("$.expectedVersion") { value(3) }
+            jsonPath("$.actualVersion") { value(4) }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps/{mapId}/activity", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].action") { value("RESTORED") }
+            jsonPath("$[0].details.sourceVersion") { value("1") }
+            jsonPath("$[*].action") { value(org.hamcrest.Matchers.hasItem("MEMBER_GRANTED")) }
+        }
         mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/visibility", catalogId, adminMapId) {
             with(reuseSession(adminSession))
             with(csrf())
             contentType = MediaType.APPLICATION_JSON
-            content = """{"visibility":"PRIVATE","version":${json(edited.response.contentAsString)["version"].asLong()}}"""
+            content = """{"visibility":"PRIVATE","version":${json(restored.response.contentAsString)["version"].asLong()}}"""
         }.andExpect { status { isOk() } }
         mockMvc.delete("/api/v1/catalogs/{id}/saved-maps/{mapId}/members/{userId}", catalogId, adminMapId, analystId) {
             with(reuseSession(adminSession))

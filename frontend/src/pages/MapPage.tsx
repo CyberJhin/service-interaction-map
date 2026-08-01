@@ -102,7 +102,7 @@ export function MapPage() {
   const [saveDialogMode, setSaveDialogMode] = useState<'new' | 'copy' | null>(null)
   const [savePending, setSavePending] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [versionConflict, setVersionConflict] = useState(false)
+  const [versionConflict, setVersionConflict] = useState<number | null>(null)
   const [savedBaseline, setSavedBaseline] = useState<SavedMapState | null>(null)
   const mapCaptureRef = useRef<HTMLDivElement>(null)
   const hoverTargetRef = useRef<HoverTarget>(null)
@@ -999,7 +999,7 @@ export function MapPage() {
   const acceptSavedMap = useCallback((savedMap: Awaited<ReturnType<typeof api.createSavedMap>>) => {
     restoredSavedMapRef.current = `${savedMap.id}|${savedMap.version}`
     setSavedBaseline(savedMap.state)
-    setVersionConflict(false)
+    setVersionConflict(null)
     queryClient.setQueryData(['saved-map', catalogId, savedMap.id], savedMap)
     void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
     updateParams({ savedMap: savedMap.id })
@@ -1022,7 +1022,7 @@ export function MapPage() {
       setNotice({ type: 'success', title: 'Карта сохранена', message: 'Все изменения записаны.' })
     } catch (value) {
       if (value instanceof ApiError && value.code === 'SAVED_MAP_VERSION_CONFLICT') {
-        setVersionConflict(true)
+        setVersionConflict(Number(value.details?.actualVersion) || savedMap.version + 1)
         setNotice(null)
         return
       }
@@ -1047,7 +1047,7 @@ export function MapPage() {
       })
       return
     }
-    setVersionConflict(false)
+    setVersionConflict(null)
     setNotice({
       type: 'success',
       title: 'Загружена актуальная версия',
@@ -1163,13 +1163,14 @@ export function MapPage() {
           {graphData && visibleGraphNodes.length === 0 && <div className="map-state">Нет связей для выбранных фильтров</div>}
           {versionConflict && (
             <VersionConflictNotice
+              actualVersion={versionConflict}
               pending={savePending}
               onReload={() => void reloadSavedMap()}
               onSaveCopy={() => {
-                setVersionConflict(false)
+                setVersionConflict(null)
                 setSaveDialogMode('copy')
               }}
-              onClose={() => setVersionConflict(false)}
+              onClose={() => setVersionConflict(null)}
             />
           )}
           {notice && <MapNotice notice={notice} onClose={() => setNotice(null)} />}
@@ -1310,11 +1311,13 @@ function MapNotice({
 }
 
 function VersionConflictNotice({
+  actualVersion,
   pending,
   onReload,
   onSaveCopy,
   onClose,
 }: {
+  actualVersion: number
   pending: boolean
   onReload: () => void
   onSaveCopy: () => void
@@ -1325,7 +1328,7 @@ function VersionConflictNotice({
       <span className="map-notice__icon"><CircleAlert size={20} /></span>
       <div>
         <strong>Карта уже изменена в другой сессии</strong>
-        <span>Ваши изменения сохранены на экране. Загрузите актуальную версию или создайте отдельную копию.</span>
+        <span>На сервере уже версия {actualVersion}. Ваши изменения сохранены на экране: загрузите актуальную версию или создайте независимую копию.</span>
         <div className="map-notice__actions">
           <button type="button" className="secondary-button" disabled={pending} onClick={onReload}>
             Загрузить актуальную

@@ -24,6 +24,9 @@ import type {
   AuthSession,
   LocalUser,
   UserRole,
+  SavedMapVersion,
+  SavedMapAuditEvent,
+  NotificationInbox,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -31,6 +34,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message)
   }
@@ -57,6 +61,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       problem?.detail ?? `Запрос завершился с кодом ${response.status}`,
       response.status,
       problem?.code,
+      problem ?? undefined,
     )
   }
   if (response.status === 204) return undefined as T
@@ -227,6 +232,25 @@ export const api = {
     request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/visibility`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visibility, version }),
     }),
+
+  savedMapHistory: (catalogId: string, savedMapId: string) =>
+    request<SavedMapVersion[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/history`),
+
+  savedMapActivity: (catalogId: string, savedMapId: string) =>
+    request<SavedMapAuditEvent[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/activity`),
+
+  restoreSavedMap: (catalogId: string, savedMapId: string, sourceVersion: number, expectedVersion: number) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/restore`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceVersion, expectedVersion }),
+    }),
+
+  notifications: (unreadOnly = false) =>
+    request<NotificationInbox>(`/api/v1/notifications?unreadOnly=${unreadOnly}`),
+
+  markNotificationRead: (notificationId: string) =>
+    request<void>(`/api/v1/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'POST' }),
+
+  markAllNotificationsRead: () => request<void>('/api/v1/notifications/read-all', { method: 'POST' }),
 
   previewSavedMapMigration: (catalogId: string, savedMapId: string, targetRevisionId?: string) =>
     request<SavedMapMigrationPreview>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-preview`, {

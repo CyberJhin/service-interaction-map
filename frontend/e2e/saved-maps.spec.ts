@@ -64,6 +64,7 @@ test('offers recovery actions on an optimistic-lock conflict', async ({ page }) 
 
   const conflict = page.getByRole('alert').filter({ hasText: 'Карта уже изменена в другой сессии' })
   await expect(conflict).toBeVisible()
+  await expect(conflict.getByText('На сервере уже версия 2.', { exact: false })).toBeVisible()
   await expect(conflict.getByRole('button', { name: 'Загрузить актуальную' })).toBeVisible()
   await conflict.getByRole('button', { name: 'Сохранить как копию' }).click()
 
@@ -71,6 +72,36 @@ test('offers recovery actions on an optimistic-lock conflict', async ({ page }) 
   await expect(saveCopyDialog).toBeVisible()
   await expect(saveCopyDialog.getByLabel('Название')).toHaveValue('QA conflict — копия')
   await expect(page.getByRole('button', { name: 'OUTGOING' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('shows immutable versions, audit events and restores through a new version', async ({ page }) => {
+  await uploadCatalog(page)
+  const catalogId = catalogIdFromUrl(page.url())
+  const savedMapId = await createSavedMap(page, 'QA history')
+  const current = await (await page.request.get(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`)).json()
+  let restoreBody: { sourceVersion: number; expectedVersion: number } | undefined
+  const currentMap = { ...current, version: 2 }
+  const oldVersion = { ...current, version: 1, changeType: 'CREATED', changeSummary: 'Карта создана', actorName: 'QA', actorId: null, createdAt: current.createdAt }
+  const currentVersion = { ...currentMap, changeType: 'UPDATED', changeSummary: 'Состояние карты сохранено', actorName: 'QA Editor', actorId: null, createdAt: current.updatedAt }
+  await page.route(`**/api/v1/catalogs/${catalogId}/saved-maps`, (route) => route.fulfill({ json: [currentMap] }))
+  await page.route(`**/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/history`, (route) => route.fulfill({ json: [currentVersion, oldVersion] }))
+  await page.route(`**/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/activity`, (route) => route.fulfill({ json: [{ id: 'event-1', action: 'UPDATED', mapVersion: 2, actorId: null, actorName: 'QA Editor', details: { summary: 'Состояние карты сохранено' }, createdAt: current.updatedAt }] }))
+  await page.route(`**/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/restore`, async (route) => {
+    restoreBody = route.request().postDataJSON()
+    await route.fulfill({ json: { ...current, version: 3 } })
+  })
+
+  await page.goto(`/catalogs/${catalogId}/saved-maps`)
+  const card = page.locator('.saved-map-card').filter({ hasText: 'QA history' })
+  await card.getByRole('button', { name: 'История и аудит' }).click()
+  const dialog = page.getByRole('dialog', { name: 'История «QA history»' })
+  await expect(dialog.getByText('Версия 2 · изменение')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Аудит' }).click()
+  await expect(dialog.getByText('Карта изменена')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Версии' }).click()
+  page.once('dialog', (confirmation) => confirmation.accept())
+  await dialog.locator('.history-entry').filter({ hasText: 'Версия 1' }).getByRole('button', { name: 'Восстановить' }).click()
+  await expect.poll(() => restoreBody).toEqual({ sourceVersion: 1, expectedVersion: 2 })
 })
 
 test('shows a retryable error without a false empty state', async ({ page }) => {

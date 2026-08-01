@@ -5,6 +5,11 @@ import com.servicegraph.catalog.savedmap.model.SavedMapState
 import com.servicegraph.catalog.savedmap.model.SavedMapMembership
 import com.servicegraph.catalog.savedmap.model.SavedMapRole
 import com.servicegraph.catalog.savedmap.model.SavedMapVisibility
+import com.servicegraph.catalog.savedmap.model.SavedMapVersion
+import com.servicegraph.catalog.savedmap.model.SavedMapAuditEvent
+import com.servicegraph.catalog.savedmap.model.UserNotification
+import com.servicegraph.catalog.savedmap.model.SavedMapChangeType
+import com.servicegraph.catalog.savedmap.model.SavedMapAuditAction
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
@@ -123,4 +128,64 @@ data class SetSavedMapVisibilityRequest(
 
 fun SavedMapMembership.toResponse() = SavedMapMemberResponse(
     userId, username, displayName, role, createdAt, updatedAt,
+)
+
+data class RestoreSavedMapRequest(
+    @field:Positive val sourceVersion: Long,
+    @field:Positive val expectedVersion: Long,
+)
+
+data class SavedMapVersionResponse(
+    val version: Long,
+    val catalogRevisionId: String?,
+    val name: String,
+    val description: String?,
+    val state: SavedMapState,
+    val nodeCount: Int,
+    val edgeCount: Int,
+    val visibility: SavedMapVisibility,
+    val changeType: SavedMapChangeType,
+    val changeSummary: String,
+    val actorId: String?,
+    val actorName: String,
+    val createdAt: Instant,
+)
+
+fun SavedMapVersion.toResponse() = SavedMapVersionResponse(
+    version, catalogRevisionId, name, description, state, nodeCount, edgeCount,
+    visibility, changeType, changeSummary, actorId, actorName, createdAt,
+)
+
+data class SavedMapAuditEventResponse(
+    val id: String,
+    val action: SavedMapAuditAction,
+    val mapVersion: Long?,
+    val actorId: String?,
+    val actorName: String,
+    val details: Map<String, String>,
+    val createdAt: Instant,
+)
+
+fun SavedMapAuditEvent.toResponse() = SavedMapAuditEventResponse(
+    id, action, mapVersion, actorId, actorName, details, createdAt,
+)
+
+data class NotificationResponse(
+    val id: String,
+    val catalogId: String,
+    val savedMapId: String,
+    val type: String,
+    val title: String,
+    val message: String,
+    val readAt: Instant?,
+    val createdAt: Instant,
+)
+
+data class NotificationInboxResponse(
+    val items: List<NotificationResponse>,
+    val unreadCount: Int,
+)
+
+fun UserNotification.toResponse() = NotificationResponse(
+    id, catalogId, savedMapId, type, title, message, readAt, createdAt,
 )

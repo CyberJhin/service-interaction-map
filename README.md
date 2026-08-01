@@ -126,6 +126,13 @@ user to EDITOR or OWNER. EDITOR can update map state and metadata, OWNER can als
 change visibility, grant access and delete the map. Copying any accessible map
 always creates a new private map owned by the current user.
 
+Every successful save creates an immutable map version. The **История и аудит**
+dialog shows who changed the map and lets an EDITOR or OWNER restore an older
+snapshot through a new version without rolling back current access rules. A stale
+save returns the expected and actual versions, while the UI keeps local changes and
+offers reload or a private copy. Changes to shared maps create persistent in-app
+notifications for the other catalog participants; read state survives restarts.
+
 Authentication uses a server-side session and CSRF protection. For an HTTPS
 deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The
 default `false` value is intended only for local HTTP access.

@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { SaveMapDialog } from '../components/SaveMapDialog'
 import { SavedMapAccessDialog } from '../components/SavedMapAccessDialog'
+import { SavedMapHistoryDialog } from '../components/SavedMapHistoryDialog'
 import { useAuth } from '../auth/authState'
 import { api } from '../lib/api'
 import type { SavedMap } from '../types/api'
@@ -18,6 +19,7 @@ export function SavedMapsPage() {
   const [editingMap, setEditingMap] = useState<SavedMap>()
   const [migratingMap, setMigratingMap] = useState<SavedMap>()
   const [accessMap, setAccessMap] = useState<SavedMap>()
+  const [historyMap, setHistoryMap] = useState<SavedMap>()
   const [scope, setScope] = useState<'ALL' | 'MINE' | 'SHARED'>('ALL')
   const revisions = useQuery({
     queryKey: ['catalog-revisions', catalogId],
@@ -133,6 +135,7 @@ export function SavedMapsPage() {
                 setEditingMap(map)
               }}
               onAccess={() => setAccessMap(map)}
+              onHistory={() => setHistoryMap(map)}
               onDelete={() => {
                 if (window.confirm(`Удалить карту «${map.name}»? Это действие нельзя отменить.`)) remove.mutate(map)
               }}
@@ -174,6 +177,12 @@ export function SavedMapsPage() {
         onClose={() => setAccessMap(undefined)}
         onMapUpdated={(updated) => setAccessMap(updated)}
       />}
+      {historyMap && <SavedMapHistoryDialog
+        map={historyMap}
+        catalogId={catalogId}
+        onClose={() => setHistoryMap(undefined)}
+        onRestored={(updated) => setHistoryMap(updated)}
+      />}
       {migratingMap && (
         <div className="modal-backdrop" role="presentation">
           <section className="action-dialog migration-dialog" role="dialog" aria-modal="true" aria-labelledby="migration-title">
@@ -204,7 +213,7 @@ export function SavedMapsPage() {
   )
 }
 
-function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMigrate, onCopy, onEdit, onAccess, onDelete }: {
+function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMigrate, onCopy, onEdit, onAccess, onHistory, onDelete }: {
   map: SavedMap
   catalogId: string
   pending: boolean
@@ -214,6 +223,7 @@ function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMig
   onCopy: () => void
   onEdit: () => void
   onAccess: () => void
+  onHistory: () => void
   onDelete: () => void
 }) {
   const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(map.updatedAt))
@@ -244,6 +254,7 @@ function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMig
           {outdated && <button className="secondary-button secondary-button--compact" type="button" disabled={pending} onClick={onMigrate}>Перенести</button>}
           {canEdit && <button className="icon-button" type="button" disabled={pending} onClick={onEdit} title="Переименовать"><Pencil size={17} /></button>}
           <button className="icon-button" type="button" disabled={pending} onClick={onCopy} title="Создать копию"><Copy size={17} /></button>
+          <button className="icon-button" type="button" disabled={pending} onClick={onHistory} title="История и аудит"><History size={17} /></button>
           {canManage && <button className="icon-button" type="button" disabled={pending} onClick={onAccess} title="Настроить доступ"><Share2 size={17} /></button>}
           {canManage && <button className="icon-button icon-button--danger" type="button" disabled={pending} onClick={onDelete} title="Удалить"><Trash2 size={17} /></button>}
         </div>

@@ -21,6 +21,67 @@ enum class SavedMapRole(val level: Int) {
     OWNER(3),
 }
 
+enum class SavedMapChangeType {
+    CREATED,
+    UPDATED,
+    VISIBILITY_CHANGED,
+    RESTORED,
+    IMPORTED,
+}
+
+enum class SavedMapAuditAction {
+    CREATED,
+    UPDATED,
+    RESTORED,
+    VISIBILITY_CHANGED,
+    MEMBER_GRANTED,
+    MEMBER_ROLE_CHANGED,
+    MEMBER_REMOVED,
+    DELETED,
+}
+
+data class SavedMapVersion(
+    val savedMapId: String,
+    val version: Long,
+    val catalogRevisionId: String?,
+    val name: String,
+    val description: String?,
+    val state: SavedMapState,
+    val nodeCount: Int,
+    val edgeCount: Int,
+    val visibility: SavedMapVisibility,
+    val changeType: SavedMapChangeType,
+    val changeSummary: String,
+    val actorId: String?,
+    val actorName: String,
+    val createdAt: Instant,
+)
+
+data class SavedMapAuditEvent(
+    val id: String,
+    val catalogId: String,
+    val savedMapId: String,
+    val savedMapName: String,
+    val action: SavedMapAuditAction,
+    val mapVersion: Long?,
+    val actorId: String?,
+    val actorName: String,
+    val details: Map<String, String>,
+    val createdAt: Instant,
+)
+
+data class UserNotification(
+    val id: String,
+    val catalogId: String,
+    val savedMapId: String,
+    val eventId: String,
+    val type: String,
+    val title: String,
+    val message: String,
+    val readAt: Instant?,
+    val createdAt: Instant,
+)
+
 data class SavedMapMembership(
     val savedMapId: String,
     val userId: String,

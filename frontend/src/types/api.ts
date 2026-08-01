@@ -8,6 +8,8 @@ export type LayoutMode = 'RADIAL' | 'LAYERED'
 export type UserRole = 'ADMIN' | 'USER'
 export type SavedMapVisibility = 'PRIVATE' | 'SHARED'
 export type SavedMapRole = 'VIEWER' | 'EDITOR' | 'OWNER'
+export type SavedMapChangeType = 'CREATED' | 'UPDATED' | 'VISIBILITY_CHANGED' | 'RESTORED' | 'IMPORTED'
+export type SavedMapAuditAction = 'CREATED' | 'UPDATED' | 'RESTORED' | 'VISIBILITY_CHANGED' | 'MEMBER_GRANTED' | 'MEMBER_ROLE_CHANGED' | 'MEMBER_REMOVED' | 'DELETED'
 
 export interface LocalUser {
   id: string
@@ -307,4 +309,46 @@ export interface SavedMapMember {
   role: SavedMapRole
   createdAt: string
   updatedAt: string
+}
+
+export interface SavedMapVersion {
+  version: number
+  catalogRevisionId: string | null
+  name: string
+  description: string | null
+  state: SavedMapState
+  nodeCount: number
+  edgeCount: number
+  visibility: SavedMapVisibility
+  changeType: SavedMapChangeType
+  changeSummary: string
+  actorId: string | null
+  actorName: string
+  createdAt: string
+}
+
+export interface SavedMapAuditEvent {
+  id: string
+  action: SavedMapAuditAction
+  mapVersion: number | null
+  actorId: string | null
+  actorName: string
+  details: Record<string, string>
+  createdAt: string
+}
+
+export interface UserNotification {
+  id: string
+  catalogId: string
+  savedMapId: string
+  type: string
+  title: string
+  message: string
+  readAt: string | null
+  createdAt: string
+}
+
+export interface NotificationInbox {
+  items: UserNotification[]
+  unreadCount: number
 }

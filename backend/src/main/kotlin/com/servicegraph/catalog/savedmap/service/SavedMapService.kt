@@ -14,6 +14,10 @@ import com.servicegraph.catalog.savedmap.model.SavedMapViewport
 import com.servicegraph.catalog.savedmap.model.SavedMapVisibility
 import com.servicegraph.catalog.savedmap.model.SavedMapRole
 import com.servicegraph.catalog.savedmap.model.SavedMapMembership
+import com.servicegraph.catalog.savedmap.model.SavedMapAuditAction
+import com.servicegraph.catalog.savedmap.model.SavedMapAuditEvent
+import com.servicegraph.catalog.savedmap.model.SavedMapChangeType
+import com.servicegraph.catalog.savedmap.model.SavedMapVersion
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.catalog.service.CatalogService
 import com.servicegraph.identity.security.CurrentActorProvider
@@ -29,6 +33,7 @@ class SavedMapService(
     private val objectMapper: ObjectMapper,
     private val actors: CurrentActorProvider,
     private val access: SavedMapAccessService,
+    private val collaboration: SavedMapCollaborationService,
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
@@ -76,9 +81,12 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
-        return access.grantOwner(created)
+        val owned = access.grantOwner(created)
+        collaboration.recordVersion(owned, SavedMapChangeType.CREATED, "Карта создана")
+        return owned
     }
 
+    @Transactional
     fun update(
         catalogId: String,
         savedMapId: String,
@@ -95,7 +103,7 @@ class SavedMapService(
         val state = normalizeAndValidate(request.state, graph)
         validateStateSize(state)
         val counts = snapshotCounts(catalogId, revisionId, state)
-        return repository.update(
+        val updated = repository.update(
             current.copy(
                 name = normalizeName(request.name),
                 description = normalizeDescription(request.description),
@@ -108,6 +116,8 @@ class SavedMapService(
             ),
             request.version,
         )
+        collaboration.recordVersion(updated, SavedMapChangeType.UPDATED, "Состояние карты сохранено", notifyShared = true)
+        return updated
     }
 
     @Transactional
@@ -136,12 +146,16 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
-        return access.grantOwner(created)
+        val owned = access.grantOwner(created)
+        collaboration.recordVersion(owned, SavedMapChangeType.CREATED, "Создана копия карты")
+        return owned
     }
 
+    @Transactional
     fun delete(catalogId: String, savedMapId: String) {
         catalogService.get(catalogId)
-        access.requireOwner(repository.find(catalogId, savedMapId, null))
+        val map = access.requireOwner(repository.find(catalogId, savedMapId, null))
+        collaboration.audit(map, SavedMapAuditAction.DELETED)
         repository.delete(catalogId, savedMapId, null)
     }
 
@@ -209,17 +223,34 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
-        return access.grantOwner(created)
+        val owned = access.grantOwner(created)
+        collaboration.recordVersion(owned, SavedMapChangeType.CREATED, "Создана копия на новой ревизии")
+        return owned
     }
 
     fun members(catalogId: String, savedMapId: String): List<SavedMapMembership> =
         access.listMembers(get(catalogId, savedMapId))
 
-    fun setMember(catalogId: String, savedMapId: String, username: String, role: SavedMapRole): SavedMapMembership =
-        access.setMember(get(catalogId, savedMapId), username, role)
+    @Transactional
+    fun setMember(catalogId: String, savedMapId: String, username: String, role: SavedMapRole): SavedMapMembership {
+        val map = get(catalogId, savedMapId)
+        val previous = access.listMembers(map).firstOrNull { it.username.equals(username, ignoreCase = true) }
+        val membership = access.setMember(map, username, role)
+        collaboration.audit(
+            map,
+            if (previous == null) SavedMapAuditAction.MEMBER_GRANTED else SavedMapAuditAction.MEMBER_ROLE_CHANGED,
+            mapOf("user" to membership.displayName, "role" to membership.role.name),
+        )
+        return membership
+    }
 
-    fun removeMember(catalogId: String, savedMapId: String, userId: String) =
-        access.removeMember(get(catalogId, savedMapId), userId)
+    @Transactional
+    fun removeMember(catalogId: String, savedMapId: String, userId: String) {
+        val map = get(catalogId, savedMapId)
+        val member = access.listMembers(map).firstOrNull { it.userId == userId }
+        access.removeMember(map, userId)
+        collaboration.audit(map, SavedMapAuditAction.MEMBER_REMOVED, mapOf("user" to (member?.displayName ?: userId)))
+    }
 
     @Transactional
     fun setVisibility(
@@ -240,7 +271,59 @@ class SavedMapService(
             ),
             version,
         )
+        collaboration.recordVersion(
+            updated,
+            SavedMapChangeType.VISIBILITY_CHANGED,
+            if (visibility == SavedMapVisibility.SHARED) "Карта опубликована" else "Карта сделана личной",
+            notifyShared = visibility == SavedMapVisibility.SHARED,
+            details = mapOf("visibility" to visibility.name),
+        )
         return materializeRevision(withoutCamera(updated.copy(currentUserRole = SavedMapRole.OWNER)))
+    }
+
+    fun history(catalogId: String, savedMapId: String): List<SavedMapVersion> {
+        val map = get(catalogId, savedMapId)
+        return collaboration.history(map)
+    }
+
+    fun historyVersion(catalogId: String, savedMapId: String, version: Long): SavedMapVersion {
+        val map = get(catalogId, savedMapId)
+        return collaboration.version(map, version)
+    }
+
+    fun activity(catalogId: String, savedMapId: String): List<SavedMapAuditEvent> {
+        val map = get(catalogId, savedMapId)
+        return collaboration.activity(map)
+    }
+
+    @Transactional
+    fun restore(catalogId: String, savedMapId: String, sourceVersion: Long, expectedVersion: Long): SavedMap {
+        require(sourceVersion > 0 && expectedVersion > 0) { "Versions must be positive" }
+        val actor = actors.current()
+        val current = access.requireEditor(repository.find(catalogId, savedMapId, null))
+        val snapshot = collaboration.version(current, sourceVersion)
+        val restored = repository.update(
+            current.copy(
+                catalogRevisionId = snapshot.catalogRevisionId,
+                name = snapshot.name,
+                description = snapshot.description,
+                state = snapshot.state,
+                nodeCount = snapshot.nodeCount,
+                edgeCount = snapshot.edgeCount,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
+                updatedAt = Instant.now(),
+            ),
+            expectedVersion,
+        )
+        collaboration.recordVersion(
+            restored,
+            SavedMapChangeType.RESTORED,
+            "Восстановлена версия $sourceVersion",
+            notifyShared = true,
+            details = mapOf("sourceVersion" to sourceVersion.toString()),
+        )
+        return materializeRevision(withoutCamera(restored.copy(currentUserRole = current.currentUserRole)))
     }
 
     private fun normalizeAndValidate(state: SavedMapState, graph: ServiceGraph): SavedMapState {

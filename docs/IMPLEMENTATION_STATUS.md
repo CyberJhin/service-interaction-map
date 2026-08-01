@@ -314,6 +314,28 @@ Saved-map sharing verification on 2026-08-01:
 - live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V4 is applied,
   both existing maps have an explicit OWNER and no map is left without an owner.
 
+## Stage 13: collaboration and saved-map history
+
+- [x] Every successful content or visibility mutation creates an immutable version snapshot.
+- [x] Restoring an older snapshot creates a new version and preserves current visibility and memberships.
+- [x] VIEWER can inspect history and audit; EDITOR and OWNER can restore versions.
+- [x] Optimistic-lock conflicts expose expected and actual versions without discarding local UI state.
+- [x] Content, restore, visibility and member-management actions are written to an append-only audit stream.
+- [x] Changes and restores of shared maps create persistent notifications for other catalog participants.
+- [x] Users can inspect unread notifications, mark one or all read and open the changed map.
+- [x] Flyway V5 backfills the current state of existing maps as the starting history point.
+- [x] UI provides version/audit tabs, guarded restoration and a polling notification center.
+
+Collaboration verification on 2026-08-01:
+
+- backend: all 65 tests passed from a clean rerun; PostgreSQL integration covers immutable
+  versions, restore, stale restore conflicts, audit, notification delivery and read state;
+- frontend: all 58 unit tests passed; ESLint and production TypeScript/Vite build passed;
+- Playwright: all 21 scenarios passed, including history/audit rendering, restore requests,
+  stale-edit recovery and the existing graph visual baselines;
+- live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V5 is applied,
+  and both existing maps have a current immutable history snapshot with no gaps.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and
