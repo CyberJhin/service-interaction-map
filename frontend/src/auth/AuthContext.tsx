@@ -1,32 +1,46 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, type PropsWithChildren } from 'react'
+import { useCallback, useEffect, type PropsWithChildren } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
+import type { AuthSession } from '../types/api'
 import { AuthContext, useAuth } from './authState'
+
+const authSessionKey = ['auth-session'] as const
+const anonymousSession: AuthSession = {
+  authenticated: false,
+  setupRequired: false,
+  user: null,
+}
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient()
   const query = useQuery({
-    queryKey: ['auth-session'],
+    queryKey: authSessionKey,
     queryFn: api.authSession,
     staleTime: 60_000,
     retry: false,
   })
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['auth-session'] })
+    await queryClient.invalidateQueries({ queryKey: authSessionKey })
   }
+  const clearAuthenticatedState = useCallback(async () => {
+    await queryClient.cancelQueries()
+    queryClient.setQueryData<AuthSession>(authSessionKey, anonymousSession)
+    queryClient.removeQueries({
+      predicate: (cachedQuery) => cachedQuery.queryKey[0] !== authSessionKey[0],
+    })
+  }, [queryClient])
   const logout = async () => {
     await api.logout()
-    queryClient.clear()
-    await queryClient.fetchQuery({ queryKey: ['auth-session'], queryFn: api.authSession })
+    await clearAuthenticatedState()
   }
   useEffect(() => {
     const refreshExpiredSession = () => {
-      void queryClient.invalidateQueries({ queryKey: ['auth-session'] })
+      void clearAuthenticatedState()
     }
     window.addEventListener('service-map-auth-expired', refreshExpiredSession)
     return () => window.removeEventListener('service-map-auth-expired', refreshExpiredSession)
-  }, [queryClient])
+  }, [clearAuthenticatedState])
   return (
     <AuthContext.Provider value={{ session: query.data, refresh, logout }}>
       {query.isPending ? <div className="route-loading">Проверяем сеанс…</div> : children}

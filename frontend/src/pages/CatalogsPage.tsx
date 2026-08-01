@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, FolderGit2, LogOut, Plus, RefreshCw, Shield, UserRound } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/authState'
 import { api } from '../lib/api'
 import type { CatalogRole } from '../types/api'
@@ -12,7 +12,6 @@ const roleLabels: Record<CatalogRole, string> = {
 }
 
 export function CatalogsPage() {
-  const navigate = useNavigate()
   const { session, logout } = useAuth()
   const catalogs = useQuery({ queryKey: ['catalogs'], queryFn: api.catalogs })
   return <main className="catalogs-screen">
@@ -21,7 +20,7 @@ export function CatalogsPage() {
       <div className="account-controls">
         {session?.user?.role === 'ADMIN' && session.user.id !== 'local-development' && <Link className="icon-button" to="/users" title="Пользователи"><Shield size={17} /></Link>}
         {session?.user && <span className="account-chip"><UserRound size={16} /><span><strong>{session.user.displayName}</strong><small>@{session.user.username}</small></span></span>}
-        {session?.user?.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => void logout().then(() => navigate('/login', { replace: true }))}><LogOut size={17} /></button>}
+        {session?.user?.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => void logout()}><LogOut size={17} /></button>}
       </div>
     </header>
     <section className="catalogs-content">

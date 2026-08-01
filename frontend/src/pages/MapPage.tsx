@@ -3,6 +3,7 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  getViewportForBounds,
   MarkerType,
   MiniMap,
   ReactFlow,
@@ -46,6 +47,7 @@ import {
   type ExpansionContributionStatus,
 } from '../lib/explorationGraph'
 import { serviceNodeDimensions } from '../lib/nodeDimensions'
+import { symmetricGraphBounds } from '../lib/mapViewport'
 import { relationStrokeColor } from '../lib/protocolColors'
 import { LEGACY_VIEWPORT, savedMapStatesEqual } from '../lib/savedMapState'
 import { useGraphLayout } from '../hooks/useGraphLayout'
@@ -661,6 +663,41 @@ export function MapPage() {
     })
   ), [compactEdgeIds, edgeRouteOffsets, visualEdgeGroups, selectedEdgeId])
 
+  const fitBounds = useMemo(() => symmetricGraphBounds(
+    visibleGraphNodes.flatMap((node) => {
+      const position = layoutState.positions[node.id]
+      const dimensions = nodeDimensions.get(node.id)
+      return position && dimensions
+        ? [{ id: node.id, ...position, ...dimensions }]
+        : []
+    }),
+    root,
+  ), [layoutState.positions, nodeDimensions, root, visibleGraphNodes])
+
+  const minimumGraphZoom = visibleGraphNodes.length > 48
+    ? 0.08
+    : visibleGraphNodes.length > 24 ? 0.12 : 0.2
+
+  const fitGraph = useCallback((duration = 0) => {
+    if (!flow) return Promise.resolve(false)
+    if (!fitBounds) return Promise.resolve(false)
+    const canvas = mapCaptureRef.current
+    if (canvas) {
+      const symmetricViewport = getViewportForBounds(
+        fitBounds,
+        canvas.clientWidth,
+        canvas.clientHeight,
+        minimumGraphZoom,
+        1.8,
+        0.2,
+      )
+      if (symmetricViewport.zoom <= minimumGraphZoom + Number.EPSILON) {
+        return flow.fitView({ padding: 0.2, duration })
+      }
+    }
+    return flow.fitBounds(fitBounds, { padding: 0.2, duration })
+  }, [fitBounds, flow, minimumGraphZoom])
+
   useEffect(() => {
     const scope = `${catalogId}|${root}|${depth}|${layout}`
     if (
@@ -672,17 +709,8 @@ export function MapPage() {
     let cancelled = false
     const timeout = window.setTimeout(() => {
       void (async () => {
-        await flow.fitView({ padding: 0.2 })
+        await fitGraph()
         if (cancelled) return
-        const rootPosition = layoutState.positions[root]
-        const rootDimensions = nodeDimensions.get(root)
-        if (rootPosition && rootDimensions) {
-          await flow.setCenter(
-            rootPosition.x + rootDimensions.width / 2,
-            rootPosition.y + rootDimensions.height / 2,
-            { zoom: flow.getZoom(), duration: 0 },
-          )
-        }
         if (!cancelled) fittedScopeRef.current = scope
       })()
     }, 50)
@@ -690,7 +718,7 @@ export function MapPage() {
       cancelled = true
       window.clearTimeout(timeout)
     }
-  }, [catalogId, depth, flow, layout, layoutState.pending, layoutState.positions, nodeDimensions, root])
+  }, [catalogId, depth, fitGraph, flow, layout, layoutState.pending, layoutState.positions, root])
 
   useEffect(() => {
     if (
@@ -700,11 +728,11 @@ export function MapPage() {
       || !Object.keys(layoutState.positions).length
     ) return
     const timeout = window.setTimeout(() => {
-      flow.fitView({ padding: 0.2, duration: 350 })
+      void fitGraph(350)
       setFitRequest(0)
     }, 50)
     return () => window.clearTimeout(timeout)
-  }, [fitRequest, flow, layoutState.pending, layoutState.positions])
+  }, [fitGraph, fitRequest, flow, layoutState.pending, layoutState.positions])
 
   const applyHover = useCallback((target: Exclude<HoverTarget, null>) => {
     const container = mapCaptureRef.current
@@ -1138,7 +1166,7 @@ export function MapPage() {
           onLayoutChange={(value) => updateParams({ layout: value })}
           onShowMapNode={showMapNode}
           onHideMapNode={hideNode}
-          onFitView={() => flow?.fitView({ padding: 0.2, duration: 350 })}
+          onFitView={() => void fitGraph(350)}
           onReset={() => setParams({ root, depth: '1', direction: 'BOTH', protocols: defaultProtocols.join(','), layout: 'RADIAL' })}
           onRestoreHidden={(id) => {
             const next = new Set(hiddenNodeIds)
@@ -1190,9 +1218,7 @@ export function MapPage() {
             onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
             onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
             onPaneClick={clearSelection}
-            minZoom={visibleGraphNodes.length > 48
-              ? 0.08
-              : visibleGraphNodes.length > 24 ? 0.12 : 0.2}
+            minZoom={minimumGraphZoom}
             maxZoom={1.8}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#d9deea" />

@@ -113,7 +113,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
             <span className="account-chip"><UserRound size={16} /><span><strong>{session.user.displayName}</strong><small>@{session.user.username}</small></span></span>
             {session.user.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => {
               if (onBeforeNavigate?.() === false) return
-              void logout().then(() => navigate('/login', { replace: true }))
+              void logout()
             }}><LogOut size={17} /></button>}
           </div>}
         </div>

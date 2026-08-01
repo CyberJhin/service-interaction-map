@@ -99,6 +99,33 @@ test('keeps the graph mounted while unclassified relations are toggled next to R
   await expectHealthyLayout(page, false)
 })
 
+test('fits every radial node inside a 1280x720 canvas while keeping the root centered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadCatalog(page)
+  await page.getByRole('button', { name: 'Вписать карту' }).click()
+
+  await expect.poll(() => page.locator('.map-canvas').evaluate((canvas) => {
+    const canvasBox = canvas.getBoundingClientRect()
+    const nodes = [...document.querySelectorAll<HTMLElement>('.service-node')]
+    const root = document.querySelector<HTMLElement>('.react-flow__node[data-id="application-service"]')
+    const rootBox = root?.getBoundingClientRect()
+    return {
+      allInside: nodes.every((node) => {
+        const box = node.getBoundingClientRect()
+        return box.left >= canvasBox.left - 1 &&
+          box.right <= canvasBox.right + 1 &&
+          box.top >= canvasBox.top - 1 &&
+          box.bottom <= canvasBox.bottom + 1
+      }),
+      rootCentered: Boolean(rootBox) && Math.abs(
+        (rootBox!.left + rootBox!.right) / 2 - (canvasBox.left + canvasBox.right) / 2,
+      ) <= 2 && Math.abs(
+        (rootBox!.top + rootBox!.bottom) / 2 - (canvasBox.top + canvasBox.bottom) / 2,
+      ) <= 2,
+    }
+  })).toEqual({ allInside: true, rootCentered: true })
+})
+
 test('combines reciprocal service relations into one directional corridor', async ({ page }) => {
   await uploadCatalog(page)
   const reciprocalLabels = page.locator(
