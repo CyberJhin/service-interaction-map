@@ -6,6 +6,7 @@ import com.servicegraph.catalog.savedmap.dto.CreateSavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.UpdateSavedMapRequest
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import com.servicegraph.catalog.savedmap.model.SavedMapState
+import com.servicegraph.catalog.savedmap.model.SavedMapViewport
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.catalog.service.CatalogService
 import org.springframework.stereotype.Service
@@ -19,8 +20,9 @@ class SavedMapService(
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
-        val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty) ?: return repository.list(catalogId)
-        return repository.list(catalogId).filter {
+        val maps = repository.list(catalogId).map(::withoutCamera)
+        val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty) ?: return maps
+        return maps.filter {
             it.name.contains(normalizedQuery, ignoreCase = true) ||
                 it.description?.contains(normalizedQuery, ignoreCase = true) == true
         }
@@ -28,7 +30,7 @@ class SavedMapService(
 
     fun get(catalogId: String, savedMapId: String): SavedMap {
         catalogService.get(catalogId)
-        return repository.find(catalogId, savedMapId)
+        return withoutCamera(repository.find(catalogId, savedMapId))
     }
 
     fun create(catalogId: String, request: CreateSavedMapRequest): SavedMap {
@@ -81,7 +83,7 @@ class SavedMapService(
         request: CopySavedMapRequest,
     ): SavedMap {
         catalogService.get(catalogId)
-        val source = repository.find(catalogId, savedMapId)
+        val source = withoutCamera(repository.find(catalogId, savedMapId))
         val now = Instant.now()
         return repository.create(
             source.copy(
@@ -131,9 +133,14 @@ class SavedMapService(
             rootServiceIds = listOf(root),
             expandedServiceIds = expanded,
             hiddenServiceIds = hidden,
+            viewport = SavedMapViewport.DEFAULT,
             selectedElement = state.selectedElement?.trim()?.takeIf(String::isNotEmpty),
         )
     }
+
+    private fun withoutCamera(savedMap: SavedMap): SavedMap = savedMap.copy(
+        state = savedMap.state.copy(viewport = SavedMapViewport.DEFAULT),
+    )
 
     private fun snapshotCounts(catalogId: String, state: SavedMapState): Pair<Int, Int> {
         val roots = state.rootServiceIds + state.expandedServiceIds

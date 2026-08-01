@@ -54,8 +54,8 @@
     <rect x="268" y="532" width="50" height="22" rx="7" fill="#fff0e1"/><text x="278" y="547" class="chip" fill="#bb6d23">KAFKA</text>
     <rect x="324" y="532" width="72" height="22" rx="7" fill="#eaf7ec"/><text x="334" y="547" class="chip" fill="#398749">RABBITMQ</text>
 
-    <rect x="31" y="598" width="18" height="18" rx="4" fill="#6548dc"/><path d="M35 607l4 4 7-9" stroke="#fff" stroke-width="2" fill="none"/>
-    <text x="60" y="612" class="body">Сохранить текущий масштаб и положение карты</text>
+    <circle cx="40" cy="607" r="9" fill="#eee9ff"/><text x="37" y="612" class="chip" fill="#6548dc">i</text>
+    <text x="60" y="612" class="body">При открытии ключевой сервис будет расположен по центру</text>
 
     <line x1="0" y1="635" x2="580" y2="635" stroke="#e4e7ee"/>
     <rect x="330" y="651" width="98" height="42" rx="9" fill="#fff" stroke="#d4d9e3"/><text x="354" y="677" class="outline">Отмена</text>

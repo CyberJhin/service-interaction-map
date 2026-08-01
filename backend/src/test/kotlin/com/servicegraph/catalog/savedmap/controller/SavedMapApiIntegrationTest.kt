@@ -43,7 +43,9 @@ class SavedMapApiIntegrationTest {
             jsonPath("$.nodeCount") { value(2) }
             jsonPath("$.edgeCount") { value(1) }
             jsonPath("$.state.rootServiceIds[0]") { value("core-lc") }
-            jsonPath("$.state.viewport.zoom") { value(0.75) }
+            jsonPath("$.state.viewport.x") { value(0.0) }
+            jsonPath("$.state.viewport.y") { value(0.0) }
+            jsonPath("$.state.viewport.zoom") { value(1.0) }
         }.andReturn()
         val savedMapId = json(createResult.response.contentAsString)["id"].asText()
 

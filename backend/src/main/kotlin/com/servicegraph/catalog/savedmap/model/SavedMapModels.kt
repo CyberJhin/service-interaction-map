@@ -13,7 +13,11 @@ data class SavedMapViewport(
     val x: Double,
     val y: Double,
     val zoom: Double,
-)
+) {
+    companion object {
+        val DEFAULT = SavedMapViewport(x = 0.0, y = 0.0, zoom = 1.0)
+    }
+}
 
 data class SavedMapState(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -24,7 +28,8 @@ data class SavedMapState(
     val protocols: Set<RelationProtocol>,
     val direction: GraphDirection,
     val layout: SavedMapLayout,
-    val viewport: SavedMapViewport,
+    // Kept in schema v1 for backward compatibility. Camera position is no longer persisted.
+    val viewport: SavedMapViewport = SavedMapViewport.DEFAULT,
     val selectedElement: String? = null,
 ) {
     companion object {

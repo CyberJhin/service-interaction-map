@@ -42,6 +42,7 @@ import {
 } from '../lib/explorationGraph'
 import { serviceNodeDimensions } from '../lib/nodeDimensions'
 import { relationStrokeColor } from '../lib/protocolColors'
+import { LEGACY_VIEWPORT, savedMapStatesEqual } from '../lib/savedMapState'
 import { useGraphLayout } from '../hooks/useGraphLayout'
 import { useUiStore } from '../state/ui'
 import type {
@@ -50,7 +51,6 @@ import type {
   LayoutMode,
   RelationProtocol,
   SavedMapState,
-  SavedMapViewport,
 } from '../types/api'
 
 const nodeTypes = { service: ServiceNode }
@@ -96,14 +96,12 @@ export function MapPage() {
   const [saveDialogMode, setSaveDialogMode] = useState<'new' | 'copy' | null>(null)
   const [savePending, setSavePending] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [viewport, setViewport] = useState<SavedMapViewport>({ x: 0, y: 0, zoom: 1 })
   const [savedBaseline, setSavedBaseline] = useState<SavedMapState | null>(null)
   const mapCaptureRef = useRef<HTMLDivElement>(null)
   const hoverTargetRef = useRef<HoverTarget>(null)
   const pendingFocusNodeRef = useRef<string | null>(null)
   const fittedScopeRef = useRef('')
   const restoredSavedMapRef = useRef('')
-  const pendingViewportRef = useRef<SavedMapViewport | null>(null)
   const pendingSelectedElementRef = useRef<string | null>(null)
   const lastGoodGraphRef = useRef<{ root: string; graph: GraphResponse } | null>(null)
   const selectedNodeId = useUiStore((state) => state.selectedNodeId)
@@ -164,9 +162,7 @@ export function MapPage() {
     const restoreKey = `${savedMap.id}|${savedMap.version}`
     if (restoredSavedMapRef.current === restoreKey) return
     restoredSavedMapRef.current = restoreKey
-    pendingViewportRef.current = savedMap.state.viewport
     pendingSelectedElementRef.current = savedMap.state.selectedElement
-    setViewport(savedMap.state.viewport)
     setSavedBaseline(savedMap.state)
     setOptimisticExpandedParam(savedMap.state.expandedServiceIds.join(','))
     clearSelection()
@@ -656,18 +652,28 @@ export function MapPage() {
       !Object.keys(layoutState.positions).length ||
       fittedScopeRef.current === scope
     ) return
+    let cancelled = false
     const timeout = window.setTimeout(() => {
-      const savedViewport = pendingViewportRef.current
-      if (savedViewport) {
-        void flow.setViewport(savedViewport, { duration: 0 })
-        pendingViewportRef.current = null
-      } else {
-        flow.fitView({ padding: 0.2 })
-      }
-      fittedScopeRef.current = scope
+      void (async () => {
+        await flow.fitView({ padding: 0.2 })
+        if (cancelled) return
+        const rootPosition = layoutState.positions[root]
+        const rootDimensions = nodeDimensions.get(root)
+        if (rootPosition && rootDimensions) {
+          await flow.setCenter(
+            rootPosition.x + rootDimensions.width / 2,
+            rootPosition.y + rootDimensions.height / 2,
+            { zoom: flow.getZoom(), duration: 0 },
+          )
+        }
+        if (!cancelled) fittedScopeRef.current = scope
+      })()
     }, 50)
-    return () => window.clearTimeout(timeout)
-  }, [catalogId, depth, flow, layout, layoutState.pending, layoutState.positions, root])
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeout)
+    }
+  }, [catalogId, depth, flow, layout, layoutState.pending, layoutState.positions, nodeDimensions, root])
 
   useEffect(() => {
     if (
@@ -922,13 +928,13 @@ export function MapPage() {
     protocols: [...protocols].sort() as RelationProtocol[],
     direction,
     layout,
-    viewport: normalizeViewport(viewport),
+    viewport: LEGACY_VIEWPORT,
     selectedElement: selectedNodeId
       ? `node:${selectedNodeId}`
       : selectedEdgeId ? `edge:${selectedEdgeId}` : null,
-  }), [depth, direction, expandedNodeIds, hiddenNodeIds, layout, protocols, root, selectedEdgeId, selectedNodeId, viewport])
+  }), [depth, direction, expandedNodeIds, hiddenNodeIds, layout, protocols, root, selectedEdgeId, selectedNodeId])
   const dirty = Boolean(savedMapId && savedBaseline && (
-    comparableSavedState(currentSavedState) !== comparableSavedState(savedBaseline)
+    !savedMapStatesEqual(currentSavedState, savedBaseline)
   ))
 
   useEffect(() => {
@@ -956,7 +962,6 @@ export function MapPage() {
   const acceptSavedMap = useCallback((savedMap: Awaited<ReturnType<typeof api.createSavedMap>>) => {
     restoredSavedMapRef.current = `${savedMap.id}|${savedMap.version}`
     setSavedBaseline(savedMap.state)
-    setViewport(savedMap.state.viewport)
     queryClient.setQueryData(['saved-map', catalogId, savedMap.id], savedMap)
     void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
     updateParams({ savedMap: savedMap.id })
@@ -1104,7 +1109,6 @@ export function MapPage() {
             onEdgeMouseEnter={(_, edge) => applyHover({ kind: 'edge', id: edge.id })}
             onEdgeMouseLeave={(_, edge) => clearHover({ kind: 'edge', id: edge.id })}
             onPaneClick={clearSelection}
-            onMoveEnd={(_, nextViewport) => setViewport(normalizeViewport(nextViewport))}
             minZoom={visibleGraphNodes.length > 48
               ? 0.08
               : visibleGraphNodes.length > 24 ? 0.12 : 0.2}
@@ -1161,27 +1165,8 @@ export function MapPage() {
 
 }
 
-function normalizeViewport(viewport: SavedMapViewport): SavedMapViewport {
-  return {
-    x: Math.round(viewport.x * 1000) / 1000,
-    y: Math.round(viewport.y * 1000) / 1000,
-    zoom: Math.round(viewport.zoom * 1000) / 1000,
-  }
-}
-
 function formatSavedTime(value: string) {
   return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
-}
-
-function comparableSavedState(state: SavedMapState) {
-  return JSON.stringify({
-    ...state,
-    rootServiceIds: [...state.rootServiceIds].sort(),
-    expandedServiceIds: [...state.expandedServiceIds].sort(),
-    hiddenServiceIds: [...state.hiddenServiceIds].sort(),
-    protocols: [...state.protocols].sort(),
-    viewport: normalizeViewport(state.viewport),
-  })
 }
 
 function clamp(value: number, min: number, max: number) {

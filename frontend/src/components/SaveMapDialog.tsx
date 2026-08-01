@@ -21,7 +21,7 @@ export function SaveMapDialog({
   initialDescription = '',
   pending,
   error,
-  hint = 'Сохранятся состав графа, фильтры, раскрытые ветки и положение карты.',
+  hint = 'Сохранятся состав графа, фильтры, раскрытые и скрытые сервисы.',
   submitLabel = 'Сохранить',
   onClose,
   onSubmit,
