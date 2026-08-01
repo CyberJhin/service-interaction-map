@@ -198,6 +198,11 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await uploadCatalog(page)
     await expectHealthyLayout(page)
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await expect.poll(() => page.locator('.service-node').evaluateAll((nodes) => (
+      nodes.every((node) => getComputedStyle(node).opacity === '1')
+    ))).toBe(true)
     await expect(page).toHaveScreenshot(`edge-labels-final-${viewport.width}x${viewport.height}.png`, {
       fullPage: true,
     })

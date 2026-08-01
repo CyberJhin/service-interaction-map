@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, GitFork, Network, Pencil, Search, Trash2 } from 'lucide-react'
+import { CircleAlert, Copy, GitFork, Network, Pencil, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
@@ -27,12 +27,20 @@ export function SavedMapsPage() {
   }, [query.data, search])
   const copy = useMutation({
     mutationFn: (map: SavedMap) => api.copySavedMap(catalogId, map.id, `${map.name} — копия`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] }),
+    onMutate: () => setError(''),
+    onSuccess: () => {
+      setError('')
+      void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
+    },
     onError: (value: Error) => setError(value.message),
   })
   const remove = useMutation({
     mutationFn: (map: SavedMap) => api.deleteSavedMap(catalogId, map.id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] }),
+    onMutate: () => setError(''),
+    onSuccess: () => {
+      setError('')
+      void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
+    },
     onError: (value: Error) => setError(value.message),
   })
   const edit = useMutation({
@@ -44,11 +52,12 @@ export function SavedMapsPage() {
         version: map.version,
       })
     ),
+    onMutate: () => setError(''),
     onSuccess: () => {
+      setError('')
       setEditingMap(undefined)
       void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
     },
-    onError: (value: Error) => setError(value.message),
   })
 
   return (
@@ -61,29 +70,40 @@ export function SavedMapsPage() {
           </div>
           <label className="input-with-icon search-control">
             <Search size={17} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Поиск по названию" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Поиск по названию и описанию" />
           </label>
         </div>
-        {error && <div className="error-banner">{error}</div>}
+        {error && <div className="error-banner" role="alert">{error}</div>}
         {query.isPending && <div className="empty-state">Загружаем карты…</div>}
-        {query.isError && <div className="error-banner">{query.error.message}</div>}
-        <div className="saved-map-grid">
-          {maps.map((map) => <SavedMapCard
-            key={map.id}
-            map={map}
-            catalogId={catalogId}
-            pending={copy.isPending || remove.isPending}
-            onCopy={() => copy.mutate(map)}
-            onEdit={() => {
-              edit.reset()
-              setEditingMap(map)
-            }}
-            onDelete={() => {
-              if (window.confirm(`Удалить карту «${map.name}»? Это действие нельзя отменить.`)) remove.mutate(map)
-            }}
-          />)}
-        </div>
-        {!query.isPending && maps.length === 0 && (
+        {query.isError && (
+          <div className="saved-maps-error" role="alert">
+            <CircleAlert size={28} />
+            <h2>Не удалось загрузить карты</h2>
+            <p>{query.error.message}</p>
+            <button className="secondary-button" type="button" onClick={() => void query.refetch()}>
+              Повторить
+            </button>
+          </div>
+        )}
+        {!query.isError && (
+          <div className="saved-map-grid">
+            {maps.map((map) => <SavedMapCard
+              key={map.id}
+              map={map}
+              catalogId={catalogId}
+              pending={copy.isPending || remove.isPending}
+              onCopy={() => copy.mutate(map)}
+              onEdit={() => {
+                edit.reset()
+                setEditingMap(map)
+              }}
+              onDelete={() => {
+                if (window.confirm(`Удалить карту «${map.name}»? Это действие нельзя отменить.`)) remove.mutate(map)
+              }}
+            />)}
+          </div>
+        )}
+        {!query.isPending && !query.isError && maps.length === 0 && (
           <div className="saved-maps-empty">
             <span><Network size={28} /></span>
             <h2>{search ? 'Карты не найдены' : 'Пока нет сохранённых карт'}</h2>

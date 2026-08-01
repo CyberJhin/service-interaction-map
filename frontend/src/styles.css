@@ -590,6 +590,10 @@ h2 { margin-bottom: 6px; font-size: 18px; }
 .map-notice--info .map-notice__icon { color: #206bb7; background: #e4f2ff; }
 .map-notice--error { border-color: #f0beb9; background: rgba(255, 248, 247, 0.98); }
 .map-notice--error .map-notice__icon { color: #c4382d; background: #ffe5e2; }
+.map-notice--conflict { width: min(560px, calc(100% - 36px)); }
+.map-notice__actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.map-notice__actions .secondary-button,
+.map-notice__actions .primary-button { min-height: 32px; padding: 0 10px; font-size: 10px; }
 .map-notice__spinner { animation: map-notice-spin 900ms linear infinite; }
 @keyframes map-notice-spin { to { transform: rotate(360deg); } }
 
@@ -1370,6 +1374,16 @@ h2 { margin-bottom: 6px; font-size: 18px; }
 .saved-maps-empty > span { display: grid; width: 58px; height: 58px; margin-bottom: 16px; place-items: center; border-radius: 16px; color: #6941c6; background: #eee8ff; }
 .saved-maps-empty h2 { margin-bottom: 6px; }
 .saved-maps-empty p { max-width: 430px; margin-bottom: 20px; color: var(--muted); font-size: 13px; }
+.saved-maps-error {
+  display: grid;
+  min-height: 360px;
+  place-items: center;
+  align-content: center;
+  color: #9d1c13;
+  text-align: center;
+}
+.saved-maps-error h2 { margin: 12px 0 6px; color: #344054; }
+.saved-maps-error p { max-width: 520px; margin-bottom: 18px; color: var(--muted); font-size: 13px; }
 .export-dialog { width: min(560px, 100%); }
 .export-options {
   display: grid;

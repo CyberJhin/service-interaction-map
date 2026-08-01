@@ -14,5 +14,6 @@ function comparableState(state: SavedMapState) {
     hiddenServiceIds: [...state.hiddenServiceIds].sort(),
     protocols: [...state.protocols].sort(),
     viewport: LEGACY_VIEWPORT,
+    selectedElement: null,
   })
 }

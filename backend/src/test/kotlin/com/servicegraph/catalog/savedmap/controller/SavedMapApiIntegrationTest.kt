@@ -134,6 +134,67 @@ class SavedMapApiIntegrationTest {
         }
     }
 
+    @Test
+    fun `saved map normalizes conflicting visibility and strips control characters`() {
+        val catalogId = uploadCatalog()
+        val request = createRequest()
+            .replace("\"name\":\"  Core flow  \"", "\"name\":\"  Core\\u0001 flow  \"")
+            .replace("\"description\":\"Primary integration view\"", "\"description\":\"Primary\\u0001 integration view\"")
+            .replace("\"expandedServiceIds\":[]", "\"expandedServiceIds\":[\"dose-adapter\"]")
+            .replace("\"hiddenServiceIds\":[]", "\"hiddenServiceIds\":[\"dose-adapter\"]")
+
+        mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
+            contentType = MediaType.APPLICATION_JSON
+            content = request
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.name") { value("Core flow") }
+            jsonPath("$.description") { value("Primary integration view") }
+            jsonPath("$.state.expandedServiceIds.length()") { value(0) }
+            jsonPath("$.state.hiddenServiceIds[0]") { value("dose-adapter") }
+            jsonPath("$.nodeCount") { value(1) }
+            jsonPath("$.edgeCount") { value(0) }
+        }
+    }
+
+    @Test
+    fun `saved map rejects oversized state`() {
+        val catalogId = uploadCatalog()
+        val oversizedRequest = createRequest().replace(
+            "\"selectedElement\":null",
+            "\"selectedElement\":\"${"x".repeat(270 * 1024)}\"",
+        )
+
+        mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
+            contentType = MediaType.APPLICATION_JSON
+            content = oversizedRequest
+        }.andExpect {
+            status { isPayloadTooLarge() }
+            jsonPath("$.code") { value("SAVED_MAP_STATE_TOO_LARGE") }
+        }
+    }
+
+    @Test
+    fun `saved map deserialization errors use the common problem contract`() {
+        val catalogId = uploadCatalog()
+
+        listOf(
+            createRequest().replace("\"direction\":\"BOTH\"", "\"direction\":\"SIDEWAYS\""),
+            """{"name":"Missing state"}""",
+            """{"name":"Broken","state": }""",
+        ).forEach { request ->
+            mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
+                contentType = MediaType.APPLICATION_JSON
+                content = request
+            }.andExpect {
+                status { isBadRequest() }
+                content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.code") { value("INVALID_REQUEST") }
+                jsonPath("$.detail") { value("Request body is malformed or contains unsupported values") }
+            }
+        }
+    }
+
     private fun uploadCatalog(): String {
         val upload = mockMvc.multipart("/api/v1/catalogs") {
             file(MockMultipartFile("file", "saved-map.zip", "application/zip", catalogZip()))

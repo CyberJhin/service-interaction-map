@@ -1,5 +1,5 @@
 import { LoaderCircle, Save, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 interface SaveMapDialogProps {
   open: boolean
@@ -28,6 +28,16 @@ export function SaveMapDialog({
 }: SaveMapDialogProps) {
   const [name, setName] = useState(initialName)
   const [description, setDescription] = useState(initialDescription ?? '')
+  const dialogRef = useRef<HTMLFormElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const submitButtonRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef(onClose)
+  const pendingRef = useRef(Boolean(pending))
+  const titleId = useId()
+  const hintId = useId()
+  const errorId = useId()
+  closeRef.current = onClose
+  pendingRef.current = Boolean(pending)
 
   useEffect(() => {
     if (!open) return
@@ -35,23 +45,62 @@ export function SaveMapDialog({
     setDescription(initialDescription ?? '')
   }, [initialDescription, initialName, open])
 
+  useEffect(() => {
+    if (!open) return
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    return () => {
+      if (previouslyFocused?.isConnected) previouslyFocused.focus()
+    }
+  }, [open])
+
+  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLFormElement>) => {
+    if (event.key === 'Escape' && !pendingRef.current) {
+      event.preventDefault()
+      closeRef.current()
+    }
+  }
+
   if (!open) return null
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.currentTarget === event.target && !pending) onClose()
     }}>
-      <form className="action-dialog save-map-dialog" onSubmit={(event) => {
+      <form
+        ref={dialogRef}
+        className="action-dialog save-map-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={`${hintId}${error ? ` ${errorId}` : ''}`}
+        onKeyDown={handleDialogKeyDown}
+        onSubmit={(event) => {
         event.preventDefault()
         if (name.trim() && !pending) onSubmit(name.trim(), description.trim())
-      }}>
+        }}
+      >
         <div className="dialog-title-row">
           <span className="dialog-title-icon"><Save size={20} /></span>
           <div>
-            <h2>{title}</h2>
-            <p>{hint}</p>
+            <h2 id={titleId}>{title}</h2>
+            <p id={hintId}>{hint}</p>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} disabled={pending} aria-label="Закрыть">
+          <button
+            ref={closeButtonRef}
+            className="icon-button"
+            type="button"
+            onClick={onClose}
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && event.shiftKey) {
+                event.preventDefault()
+                submitButtonRef.current?.focus()
+              }
+            }}
+            disabled={pending}
+            aria-label="Закрыть"
+          >
             <X size={18} />
           </button>
         </div>
@@ -63,10 +112,21 @@ export function SaveMapDialog({
           Описание <span>необязательно</span>
           <textarea maxLength={1000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Для чего нужна эта карта и что на ней показано" />
         </label>
-        {error && <div className="error-banner">{error}</div>}
+        {error && <div className="error-banner" id={errorId} role="alert">{error}</div>}
         <div className="action-dialog__actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={pending}>Отмена</button>
-          <button className="primary-button primary-button--compact" type="submit" disabled={!name.trim() || pending}>
+          <button
+            ref={submitButtonRef}
+            className="primary-button primary-button--compact"
+            type="submit"
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && !event.shiftKey) {
+                event.preventDefault()
+                closeButtonRef.current?.focus()
+              }
+            }}
+            disabled={!name.trim() || pending}
+          >
             {pending ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
             {submitLabel}
           </button>

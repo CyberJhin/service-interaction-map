@@ -18,7 +18,12 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import {
+  type BlockerFunction,
+  useBlocker,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { DetailsPanel } from '../components/DetailsPanel'
 import { ExportDialog } from '../components/ExportDialog'
@@ -32,7 +37,7 @@ import {
   ServiceNode,
   type ServiceFlowNode,
 } from '../components/ServiceNode'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { calculateEdgeRouteOffsets } from '../lib/edgeRouting'
 import { denseVisualEdgeIds, groupGraphEdges } from '../lib/edgeGroups'
 import {
@@ -96,6 +101,7 @@ export function MapPage() {
   const [saveDialogMode, setSaveDialogMode] = useState<'new' | 'copy' | null>(null)
   const [savePending, setSavePending] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [versionConflict, setVersionConflict] = useState(false)
   const [savedBaseline, setSavedBaseline] = useState<SavedMapState | null>(null)
   const mapCaptureRef = useRef<HTMLDivElement>(null)
   const hoverTargetRef = useRef<HoverTarget>(null)
@@ -944,6 +950,25 @@ export function MapPage() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  const shouldBlockNavigation = useCallback<BlockerFunction>(({
+    currentLocation,
+    nextLocation,
+    historyAction,
+  }) => dirty && (
+    historyAction === 'POP'
+    || currentLocation.pathname !== nextLocation.pathname
+  ), [dirty])
+  const navigationBlocker = useBlocker(shouldBlockNavigation)
+
+  useEffect(() => {
+    if (navigationBlocker.state !== 'blocked') return
+    if (window.confirm('На карте есть несохранённые изменения. Покинуть страницу без сохранения?')) {
+      navigationBlocker.proceed()
+    } else {
+      navigationBlocker.reset()
+    }
+  }, [navigationBlocker])
+
   useEffect(() => {
     const selected = pendingSelectedElementRef.current
     if (!selected || layoutState.pending) return
@@ -962,6 +987,7 @@ export function MapPage() {
   const acceptSavedMap = useCallback((savedMap: Awaited<ReturnType<typeof api.createSavedMap>>) => {
     restoredSavedMapRef.current = `${savedMap.id}|${savedMap.version}`
     setSavedBaseline(savedMap.state)
+    setVersionConflict(false)
     queryClient.setQueryData(['saved-map', catalogId, savedMap.id], savedMap)
     void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
     updateParams({ savedMap: savedMap.id })
@@ -982,12 +1008,38 @@ export function MapPage() {
       acceptSavedMap(updated)
       setNotice({ type: 'success', title: 'Карта сохранена', message: 'Все изменения записаны.' })
     } catch (value) {
+      if (value instanceof ApiError && value.code === 'SAVED_MAP_VERSION_CONFLICT') {
+        setVersionConflict(true)
+        setNotice(null)
+        return
+      }
       const message = value instanceof Error ? value.message : 'Не удалось сохранить карту'
       setSaveError(message)
       setNotice({ type: 'error', title: 'Не удалось сохранить карту', message })
     } finally {
       setSavePending(false)
     }
+  }
+
+  const reloadSavedMap = async () => {
+    if (savePending) return
+    setSavePending(true)
+    const refreshed = await savedMapQuery.refetch()
+    setSavePending(false)
+    if (refreshed.isError || !refreshed.data) {
+      setNotice({
+        type: 'error',
+        title: 'Не удалось загрузить актуальную версию',
+        message: refreshed.error?.message ?? 'Повторите попытку позже.',
+      })
+      return
+    }
+    setVersionConflict(false)
+    setNotice({
+      type: 'success',
+      title: 'Загружена актуальная версия',
+      message: 'Несохранённые локальные изменения заменены состоянием с сервера.',
+    })
   }
 
   const createSavedMap = async (name: string, description: string) => {
@@ -1026,7 +1078,6 @@ export function MapPage() {
             : `Сохранено ${formatSavedTime(savedMapQuery.data.updatedAt)} · ${savedMapQuery.data.name}`}
         </span>
       ) : undefined}
-      onBeforeNavigate={() => !dirty || window.confirm('На карте есть несохранённые изменения. Покинуть страницу без сохранения?')}
       actions={(
         <>
           {savedMapQuery.data && (
@@ -1092,6 +1143,17 @@ export function MapPage() {
           {graphError && !graphData && <div className="map-state map-state--error">{graphError.message}</div>}
           {savedMapQuery.isError && <div className="map-state map-state--error">Не удалось открыть сохранённую карту: {savedMapQuery.error.message}</div>}
           {graphData && visibleGraphNodes.length === 0 && <div className="map-state">Нет связей для выбранных фильтров</div>}
+          {versionConflict && (
+            <VersionConflictNotice
+              pending={savePending}
+              onReload={() => void reloadSavedMap()}
+              onSaveCopy={() => {
+                setVersionConflict(false)
+                setSaveDialogMode('copy')
+              }}
+              onClose={() => setVersionConflict(false)}
+            />
+          )}
           {notice && <MapNotice notice={notice} onClose={() => setNotice(null)} />}
           <ReactFlow<ServiceFlowNode, ProtocolFlowEdge>
             nodes={nodes}
@@ -1221,6 +1283,39 @@ function MapNotice({
         {notice.message && <span>{notice.message}</span>}
       </div>
       <button type="button" onClick={onClose} aria-label="Закрыть уведомление">
+        <X size={15} />
+      </button>
+    </aside>
+  )
+}
+
+function VersionConflictNotice({
+  pending,
+  onReload,
+  onSaveCopy,
+  onClose,
+}: {
+  pending: boolean
+  onReload: () => void
+  onSaveCopy: () => void
+  onClose: () => void
+}) {
+  return (
+    <aside className="map-notice map-notice--error map-notice--conflict" role="alert" aria-live="assertive">
+      <span className="map-notice__icon"><CircleAlert size={20} /></span>
+      <div>
+        <strong>Карта уже изменена в другой сессии</strong>
+        <span>Ваши изменения сохранены на экране. Загрузите актуальную версию или создайте отдельную копию.</span>
+        <div className="map-notice__actions">
+          <button type="button" className="secondary-button" disabled={pending} onClick={onReload}>
+            Загрузить актуальную
+          </button>
+          <button type="button" className="primary-button primary-button--compact" disabled={pending} onClick={onSaveCopy}>
+            Сохранить как копию
+          </button>
+        </div>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Закрыть уведомление о конфликте">
         <X size={15} />
       </button>
     </aside>

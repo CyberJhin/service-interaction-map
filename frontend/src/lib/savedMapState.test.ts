@@ -28,4 +28,8 @@ describe('savedMapStatesEqual', () => {
   it('detects semantic map changes', () => {
     expect(savedMapStatesEqual(state, { ...state, depth: 2 })).toBe(false)
   })
+
+  it('ignores a selection that cannot be restored', () => {
+    expect(savedMapStatesEqual(state, { ...state, selectedElement: 'node:missing-service' })).toBe(true)
+  })
 })

@@ -12,3 +12,10 @@ class SavedMapVersionConflictException(
 ) : RuntimeException(
     "Saved map '$savedMapId' has version $actualVersion, expected $expectedVersion",
 )
+
+class SavedMapStateTooLargeException(
+    val actualBytes: Int,
+    val maximumBytes: Int,
+) : RuntimeException(
+    "Saved map state is $actualBytes bytes, maximum allowed size is $maximumBytes bytes",
+)

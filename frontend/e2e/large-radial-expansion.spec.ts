@@ -42,6 +42,7 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
   await page.locator(`.react-flow__node[data-id="${firstLevelIds[0]}"]`).click()
   await page.getByRole('button', { name: 'Раскрыть соседей', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('6 новых сервисов')
+  await page.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await expect(page.locator('.service-node')).toHaveCount(37)
   await expect(page.locator('.react-flow__edge')).toHaveCount(36)
   await page.locator('.map-state').waitFor({ state: 'detached' }).catch(() => undefined)
@@ -91,6 +92,7 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
   await expect(mapSearch).toHaveAttribute('aria-expanded', 'true')
   await expect.poll(() => new URL(page.url()).searchParams.get('hidden')).toBeNull()
   await expect(page.locator('.service-node')).toHaveCount(37)
+  await expect(page.getByRole('heading', { name: 'neighbor-service-30' })).toBeVisible()
   expect(graphRequestCount).toBe(requestsBeforeSearch)
 
   await mapSearch.press('Escape')
@@ -118,7 +120,6 @@ test('keeps a dense first level stable and reveals an expanded branch', async ({
     'На одном уровне много сервисов. Layered layout может быть читаемее.',
     { exact: true },
   )).toHaveCount(0)
-  await page.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await expect(page).toHaveScreenshot('large-radial-expanded-1440x900.png', {
     fullPage: true,
   })

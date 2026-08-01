@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test'
+import { uploadCatalog } from './catalog-fixture'
+
+test('protects unsaved saved-map changes from browser back navigation', async ({ page }) => {
+  await uploadCatalog(page)
+  await createSavedMap(page, 'QA navigation guard')
+
+  await page.getByRole('button', { name: 'OUTGOING' }).click()
+  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible()
+
+  const dialogPromise = page.waitForEvent('dialog')
+  const backPromise = page.goBack()
+  const dialog = await dialogPromise
+  expect(dialog.type()).toBe('confirm')
+  expect(dialog.message()).toContain('несохранённые изменения')
+  await dialog.dismiss()
+  await backPromise
+
+  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'OUTGOING' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('offers recovery actions on an optimistic-lock conflict', async ({ page }) => {
+  await uploadCatalog(page)
+  const catalogId = catalogIdFromUrl(page.url())
+  const savedMapId = await createSavedMap(page, 'QA conflict')
+
+  const currentResponse = await page.request.get(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`)
+  expect(currentResponse.ok()).toBe(true)
+  const current = await currentResponse.json()
+  const externalUpdate = await page.request.put(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, {
+    data: {
+      name: current.name,
+      description: current.description,
+      state: { ...current.state, layout: 'LAYERED' },
+      version: current.version,
+    },
+  })
+  expect(externalUpdate.ok()).toBe(true)
+
+  await page.getByRole('button', { name: 'OUTGOING' }).click()
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+
+  const conflict = page.getByRole('alert').filter({ hasText: 'Карта уже изменена в другой сессии' })
+  await expect(conflict).toBeVisible()
+  await expect(conflict.getByRole('button', { name: 'Загрузить актуальную' })).toBeVisible()
+  await conflict.getByRole('button', { name: 'Сохранить как копию' }).click()
+
+  const saveCopyDialog = page.getByRole('dialog', { name: 'Сохранить как новую карту' })
+  await expect(saveCopyDialog).toBeVisible()
+  await expect(saveCopyDialog.getByLabel('Название')).toHaveValue('QA conflict — копия')
+  await expect(page.getByRole('button', { name: 'OUTGOING' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('shows a retryable error without a false empty state', async ({ page }) => {
+  await uploadCatalog(page)
+  const catalogId = catalogIdFromUrl(page.url())
+  await page.route(`**/api/v1/catalogs/${catalogId}/saved-maps`, async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ code: 'QA_UNAVAILABLE', detail: 'QA unavailable' }),
+    })
+  })
+
+  await page.goto(`/catalogs/${catalogId}/saved-maps`)
+  await expect(page.getByRole('heading', { name: 'Не удалось загрузить карты' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Пока нет сохранённых карт' })).toHaveCount(0)
+})
+
+async function createSavedMap(page: import('@playwright/test').Page, name: string) {
+  await page.getByRole('button', { name: 'Сохранить карту' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сохранить карту' })
+  await dialog.getByLabel('Название').fill(name)
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page).toHaveURL(/savedMap=map-/)
+  return new URL(page.url()).searchParams.get('savedMap')!
+}
+
+function catalogIdFromUrl(value: string) {
+  return new URL(value).pathname.split('/')[2]
+}

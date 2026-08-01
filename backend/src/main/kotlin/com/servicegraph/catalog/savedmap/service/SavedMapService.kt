@@ -1,9 +1,11 @@
 package com.servicegraph.catalog.savedmap.service
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.servicegraph.catalog.graph.model.ServiceGraph
 import com.servicegraph.catalog.savedmap.dto.CopySavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.CreateSavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.UpdateSavedMapRequest
+import com.servicegraph.catalog.savedmap.exception.SavedMapStateTooLargeException
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import com.servicegraph.catalog.savedmap.model.SavedMapState
 import com.servicegraph.catalog.savedmap.model.SavedMapViewport
@@ -17,6 +19,7 @@ import java.util.UUID
 class SavedMapService(
     private val repository: SavedMapRepository,
     private val catalogService: CatalogService,
+    private val objectMapper: ObjectMapper,
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
@@ -36,6 +39,7 @@ class SavedMapService(
     fun create(catalogId: String, request: CreateSavedMapRequest): SavedMap {
         val graph = catalogService.readyGraph(catalogId)
         val state = normalizeAndValidate(request.state, graph)
+        validateStateSize(state)
         val now = Instant.now()
         val counts = snapshotCounts(catalogId, state)
         return repository.create(
@@ -63,6 +67,7 @@ class SavedMapService(
         val graph = catalogService.readyGraph(catalogId)
         val current = repository.find(catalogId, savedMapId)
         val state = normalizeAndValidate(request.state, graph)
+        validateStateSize(state)
         val counts = snapshotCounts(catalogId, state)
         return repository.update(
             current.copy(
@@ -116,8 +121,14 @@ class SavedMapService(
             "Viewport zoom must be between 0.05 and 3.0"
         }
 
-        val expanded = state.expandedServiceIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
         val hidden = state.hiddenServiceIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+        val hiddenSet = hidden.toSet()
+        val expanded = state.expandedServiceIds
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+            .filterNot(hiddenSet::contains)
+            .sorted()
         require(root !in hidden) { "Root service cannot be hidden" }
         require(state.depth == 1 || expanded.isEmpty()) { "Expanded services are only supported at depth 1" }
         expanded.forEach { serviceId ->
@@ -165,12 +176,31 @@ class SavedMapService(
         return nodeIds.size to edgeIds.size
     }
 
-    private fun normalizeName(value: String): String = value.trim().also {
+    private fun normalizeName(value: String): String = stripControlCharacters(value).trim().also {
         require(it.isNotEmpty()) { "Saved map name is required" }
         require(it.length <= 120) { "Saved map name must not exceed 120 characters" }
     }
 
-    private fun normalizeDescription(value: String?): String? = value?.trim()?.takeIf(String::isNotEmpty)?.also {
+    private fun normalizeDescription(value: String?): String? = value
+        ?.let(::stripControlCharacters)
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?.also {
         require(it.length <= 1000) { "Saved map description must not exceed 1000 characters" }
+    }
+
+    private fun validateStateSize(state: SavedMapState) {
+        val actualBytes = objectMapper.writeValueAsBytes(state).size
+        if (actualBytes > MAXIMUM_STATE_BYTES) {
+            throw SavedMapStateTooLargeException(actualBytes, MAXIMUM_STATE_BYTES)
+        }
+    }
+
+    private fun stripControlCharacters(value: String): String = value.filterNot {
+        Character.isISOControl(it.code)
+    }
+
+    private companion object {
+        const val MAXIMUM_STATE_BYTES = 256 * 1024
     }
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { SaveMapDialog } from './SaveMapDialog'
@@ -44,5 +44,40 @@ describe('SaveMapDialog', () => {
     expect(screen.getByLabelText(/Описание/)).toHaveValue('Описание')
     await user.click(screen.getByRole('button', { name: 'Закрыть' }))
     expect(close).not.toHaveBeenCalled()
+  })
+
+  it('exposes an accessible modal and closes with Escape', async () => {
+    const user = userEvent.setup()
+    const close = vi.fn()
+    render(
+      <SaveMapDialog
+        open
+        title="Сохранить карту"
+        onClose={close}
+        onSubmit={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('dialog', { name: 'Сохранить карту' })).toHaveAttribute('aria-modal', 'true')
+    await user.keyboard('{Escape}')
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('keeps keyboard focus inside the dialog', () => {
+    render(
+      <SaveMapDialog
+        open
+        title="Сохранить карту"
+        initialName="Карта"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    )
+
+    const close = screen.getByRole('button', { name: 'Закрыть' })
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    save.focus()
+    fireEvent.keyDown(save, { key: 'Tab' })
+    expect(close).toHaveFocus()
   })
 })
