@@ -1427,6 +1427,7 @@ h2 { margin-bottom: 6px; font-size: 18px; }
 .identity-form input:focus, .identity-form select:focus { outline: 3px solid rgb(105 65 198 / 13%); border-color: #9270db; }
 .identity-form > .primary-button { justify-content: center; min-height: 44px; margin-top: 4px; }
 .field-error { color: #b42318; font-size: 12px; }
+.field-hint { color: #667085; font-size: 11px; font-weight: 400; line-height: 1.45; }
 .account-controls { display: flex; align-items: center; gap: 8px; }
 .account-chip { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; color: #475467; background: #fff; }
 .account-chip > span { display: grid; min-width: 0; line-height: 1.1; }
