@@ -4,6 +4,23 @@ export type RelationProtocol = 'REST' | 'KAFKA' | 'RABBITMQ' | 'MESSAGING' | 'UN
 export type RelationConfidence = 'HIGH' | 'MEDIUM' | 'LOW'
 export type DiagnosticSeverity = 'INFO' | 'WARNING' | 'ERROR'
 export type LayoutMode = 'RADIAL' | 'LAYERED'
+export type UserRole = 'ADMIN' | 'USER'
+
+export interface LocalUser {
+  id: string
+  username: string
+  displayName: string
+  role: UserRole
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AuthSession {
+  authenticated: boolean
+  setupRequired: boolean
+  user: LocalUser | null
+}
 
 export interface ImportSummary {
   services: number
@@ -224,6 +241,12 @@ export interface SavedMap {
   nodeCount: number
   edgeCount: number
   version: number
+  ownerId: string | null
+  ownerName: string | null
+  createdById: string | null
+  createdByName: string | null
+  updatedById: string | null
+  updatedByName: string | null
   createdAt: string
   updatedAt: string
 }

@@ -6,11 +6,15 @@ import {
   PanelsTopLeft,
   Upload,
   History,
+  LogOut,
+  Shield,
+  UserRound,
 } from 'lucide-react'
 import type { PropsWithChildren, ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAuth } from '../auth/authState'
 import { useUiStore } from '../state/ui'
 
 interface AppShellProps extends PropsWithChildren {
@@ -23,6 +27,7 @@ interface AppShellProps extends PropsWithChildren {
 
 export function AppShell({ catalogId, title, actions, context, onBeforeNavigate, children }: AppShellProps) {
   const navigate = useNavigate()
+  const { session, logout } = useAuth()
   const collapsed = useUiStore((state) => state.sidebarCollapsed)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
   const { data: status } = useQuery({
@@ -57,7 +62,17 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
             </>
           )}
         </div>
-        <div className="app-header__actions">{actions}</div>
+        <div className="app-header__actions">
+          {actions}
+          {session?.user && <div className="account-controls">
+            {session.user.role === 'ADMIN' && session.user.id !== 'local-development' && <NavLink className="icon-button" to="/users" title="Пользователи"><Shield size={17} /></NavLink>}
+            <span className="account-chip"><UserRound size={16} /><span><strong>{session.user.displayName}</strong><small>@{session.user.username}</small></span></span>
+            {session.user.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => {
+              if (onBeforeNavigate?.() === false) return
+              void logout().then(() => navigate('/login', { replace: true }))
+            }}><LogOut size={17} /></button>}
+          </div>}
+        </div>
       </header>
 
       <aside className="sidebar">

@@ -15,6 +15,7 @@ class PackageStructureTest {
     private val allowedTopLevelPackages = setOf(
         "catalog",
         "config",
+        "identity",
         "parsing",
         "support",
         "web",

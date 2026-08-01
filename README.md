@@ -17,6 +17,9 @@ contextual diagnostic actions, persistent alias/binding override editors, and
 PNG, SVG, and normalized JSON export. Production packaging includes a non-root
 backend image, an nginx frontend with API proxy and security headers,
 configurable CORS, JSON logging, health checks, and persistent catalog storage.
+PostgreSQL-backed local accounts provide session authentication,
+administrator-managed users, and private saved-map workspaces with owner and
+author metadata.
 
 ## Run tests
 
@@ -103,6 +106,17 @@ docker compose up --build
 Open `http://localhost:8088`. The frontend container proxies `/api` and
 `/actuator` to the backend. Swagger UI remains available directly at
 `http://localhost:8080/swagger-ui.html`.
+
+On the first opening, the application redirects to `/setup`. Create the first
+administrator there; no default login or password exists. After setup, public
+registration is closed. Administrators create additional local accounts from
+the **Пользователи** page. Catalogs and revisions are shared, while each user
+sees only their own saved maps. Existing saved maps without an owner are
+assigned to the first administrator.
+
+Authentication uses a server-side session and CSRF protection. For an HTTPS
+deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The
+default `false` value is intended only for local HTTP access.
 
 The first PostgreSQL startup imports former catalogs from `./data` without
 changing or deleting those files. Subsequent starts skip catalogs already in

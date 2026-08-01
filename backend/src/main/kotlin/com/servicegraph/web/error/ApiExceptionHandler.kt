@@ -11,6 +11,10 @@ import com.servicegraph.catalog.savedmap.exception.SavedMapNotFoundException
 import com.servicegraph.catalog.savedmap.exception.SavedMapStateTooLargeException
 import com.servicegraph.catalog.savedmap.exception.SavedMapVersionConflictException
 import com.servicegraph.parsing.archive.InvalidArchiveException
+import com.servicegraph.identity.exception.InitialSetupAlreadyCompletedException
+import com.servicegraph.identity.exception.InvalidCredentialsException
+import com.servicegraph.identity.exception.LocalUserNotFoundException
+import com.servicegraph.identity.exception.UsernameAlreadyExistsException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
@@ -31,6 +35,18 @@ class ApiExceptionHandler {
     @ExceptionHandler(SavedMapNotFoundException::class)
     fun savedMapNotFound(error: SavedMapNotFoundException, request: HttpServletRequest) =
         problem(HttpStatus.NOT_FOUND, "SAVED_MAP_NOT_FOUND", error.message.orEmpty(), request)
+
+    @ExceptionHandler(LocalUserNotFoundException::class)
+    fun userNotFound(error: LocalUserNotFoundException, request: HttpServletRequest) =
+        problem(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", error.message.orEmpty(), request)
+
+    @ExceptionHandler(InvalidCredentialsException::class)
+    fun invalidCredentials(error: InvalidCredentialsException, request: HttpServletRequest) =
+        problem(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", error.message.orEmpty(), request)
+
+    @ExceptionHandler(InitialSetupAlreadyCompletedException::class, UsernameAlreadyExistsException::class)
+    fun identityConflict(error: RuntimeException, request: HttpServletRequest) =
+        problem(HttpStatus.CONFLICT, "IDENTITY_CONFLICT", error.message.orEmpty(), request)
 
     @ExceptionHandler(
         UnknownServiceException::class,

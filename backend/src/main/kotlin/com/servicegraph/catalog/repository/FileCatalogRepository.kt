@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -214,8 +215,27 @@ class FileCatalogRepository(
             )
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: AccessDeniedException) {
+            if (!isWindows()) throw error
+            replaceMoveWithRetry(source, destination, error)
         }
     }
+
+    private fun replaceMoveWithRetry(source: Path, destination: Path, initialError: AccessDeniedException) {
+        var lastError: AccessDeniedException = initialError
+        repeat(WINDOWS_MOVE_ATTEMPTS) { attempt ->
+            try {
+                Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING)
+                return
+            } catch (error: AccessDeniedException) {
+                lastError = error
+                Thread.sleep(WINDOWS_MOVE_RETRY_MILLIS * (attempt + 1))
+            }
+        }
+        throw lastError
+    }
+
+    private fun isWindows(): Boolean = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
 
     private fun catalogDirectory(catalogId: String): Path {
         require(CATALOG_ID.matches(catalogId)) { "Invalid catalog ID" }
@@ -249,5 +269,7 @@ class FileCatalogRepository(
         val CATALOG_ID = Regex("catalog-[0-9a-fA-F-]{36}")
         val REVISION_ID = Regex("revision-[0-9a-fA-F-]{36}")
         const val MAX_SOURCE_FILE_BYTES = 5 * 1024 * 1024
+        const val WINDOWS_MOVE_ATTEMPTS = 5
+        const val WINDOWS_MOVE_RETRY_MILLIS = 20L
     }
 }

@@ -20,8 +20,9 @@ class WebConfiguration(
         registry.addMapping("/api/**")
             .allowedOrigins(*origins.toTypedArray())
             .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-            .allowedHeaders("Content-Type", "Accept", "X-Request-ID")
+            .allowedHeaders("Content-Type", "Accept", "X-Request-ID", "X-XSRF-TOKEN")
             .exposedHeaders("X-Request-ID", "Location")
+            .allowCredentials(true)
             .maxAge(3600)
     }
 }

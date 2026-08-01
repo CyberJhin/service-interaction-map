@@ -10,6 +10,8 @@ spring:
 
 service-map:
   persistence: ${SERVICE_MAP_PERSISTENCE:file}
+  security:
+    enabled: ${SERVICE_MAP_SECURITY_ENABLED:false}
   debug-catalog-path: ${SERVICE_MAP_DEBUG_CATALOG_PATH:}
   data-dir: ${SERVICE_MAP_DATA_DIR:./data}
   source-storage-dir: ${SERVICE_MAP_SOURCE_STORAGE_DIR:./storage}

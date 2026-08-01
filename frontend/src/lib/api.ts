@@ -15,6 +15,9 @@ import type {
   ServiceDetails,
   ServiceSource,
   ServiceSummary,
+  AuthSession,
+  LocalUser,
+  UserRole,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -28,15 +31,22 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const csrf = !['GET', 'HEAD', 'OPTIONS'].includes(method) ? readCookie('XSRF-TOKEN') : undefined
   const response = await fetch(path, {
     ...init,
+    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
+      ...(csrf ? { 'X-XSRF-TOKEN': csrf } : {}),
       ...init?.headers,
     },
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
+    if (response.status === 401 && !path.endsWith('/auth/login')) {
+      window.dispatchEvent(new Event('service-map-auth-expired'))
+    }
     throw new ApiError(
       problem?.detail ?? `Запрос завершился с кодом ${response.status}`,
       response.status,
@@ -45,6 +55,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`
+  const value = document.cookie.split(';').map((item) => item.trim())
+    .find((value) => value.startsWith(prefix))
+    ?.slice(prefix.length)
+  return value ? decodeURIComponent(value) : undefined
 }
 
 export interface GraphRequest {
@@ -60,6 +78,26 @@ export interface GraphRequest {
 }
 
 export const api = {
+  authSession: () => request<AuthSession>('/api/v1/auth/session'),
+
+  setupLocalAccount: (body: { username: string; displayName: string; password: string }) =>
+    request<AuthSession>('/api/v1/auth/setup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  login: (body: { username: string; password: string }) => request<AuthSession>('/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }),
+
+  logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }),
+
+  users: () => request<LocalUser[]>('/api/v1/users'),
+
+  createUser: (body: { username: string; displayName: string; password: string; role: UserRole }) =>
+    request<LocalUser>('/api/v1/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
   async importCatalog(file: File, name?: string): Promise<CatalogImportResponse> {
     const body = new FormData()
     body.append('file', file)

@@ -18,18 +18,23 @@ class PostgresSavedMapRepository(
     private val jdbc: JdbcTemplate,
     private val objectMapper: ObjectMapper,
 ) : SavedMapRepository {
-    override fun list(catalogId: String): List<SavedMap> = jdbc.query(
-        "SELECT * FROM saved_map WHERE catalog_id = ? ORDER BY updated_at DESC, name",
-        ::map,
-        catalogId,
-    )
+    override fun list(catalogId: String, ownerId: String?): List<SavedMap> = if (ownerId == null) {
+        jdbc.query("$SELECT_MAP WHERE sm.catalog_id = ? ORDER BY sm.updated_at DESC, sm.name", ::map, catalogId)
+    } else {
+        jdbc.query(
+            "$SELECT_MAP WHERE sm.catalog_id = ? AND sm.owner_id = ? ORDER BY sm.updated_at DESC, sm.name",
+            ::map,
+            catalogId,
+            ownerId,
+        )
+    }
 
-    override fun find(catalogId: String, savedMapId: String): SavedMap = jdbc.query(
-        "SELECT * FROM saved_map WHERE catalog_id = ? AND id = ?",
-        ::map,
-        catalogId,
-        savedMapId,
-    ).firstOrNull() ?: throw SavedMapNotFoundException(catalogId, savedMapId)
+    override fun find(catalogId: String, savedMapId: String, ownerId: String?): SavedMap {
+        val sql = "$SELECT_MAP WHERE sm.catalog_id = ? AND sm.id = ?" +
+            if (ownerId == null) "" else " AND sm.owner_id = ?"
+        val args = if (ownerId == null) arrayOf(catalogId, savedMapId) else arrayOf(catalogId, savedMapId, ownerId)
+        return jdbc.query(sql, ::map, *args).firstOrNull() ?: throw SavedMapNotFoundException(catalogId, savedMapId)
+    }
 
     @Transactional
     override fun create(savedMap: SavedMap): SavedMap {
@@ -37,8 +42,8 @@ class PostgresSavedMapRepository(
             """
             INSERT INTO saved_map
                 (id, catalog_id, catalog_revision_id, name, description, state,
-                 node_count, edge_count, version, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?)
+                 node_count, edge_count, version, owner_id, created_by_id, updated_by_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
             savedMap.id,
             savedMap.catalogId,
@@ -49,6 +54,9 @@ class PostgresSavedMapRepository(
             savedMap.nodeCount,
             savedMap.edgeCount,
             savedMap.version,
+            savedMap.ownerId,
+            savedMap.createdById,
+            savedMap.updatedById,
             Timestamp.from(savedMap.createdAt),
             Timestamp.from(savedMap.updatedAt),
         )
@@ -58,12 +66,8 @@ class PostgresSavedMapRepository(
     @Transactional
     override fun update(savedMap: SavedMap, expectedVersion: Long): SavedMap {
         val updated = savedMap.copy(version = expectedVersion + 1)
-        val rows = jdbc.update(
-            """
-            UPDATE saved_map SET catalog_revision_id = ?, name = ?, description = ?,
-                state = CAST(? AS jsonb), node_count = ?, edge_count = ?, version = ?, updated_at = ?
-            WHERE catalog_id = ? AND id = ? AND version = ?
-            """.trimIndent(),
+        val ownerClause = if (updated.ownerId == null) "" else " AND owner_id = ?"
+        val arguments = mutableListOf<Any?>(
             updated.catalogRevisionId,
             updated.name,
             updated.description,
@@ -71,10 +75,21 @@ class PostgresSavedMapRepository(
             updated.nodeCount,
             updated.edgeCount,
             updated.version,
+            updated.updatedById,
             Timestamp.from(updated.updatedAt),
             updated.catalogId,
             updated.id,
             expectedVersion,
+        ).also { if (updated.ownerId != null) it += updated.ownerId }
+        val rows = jdbc.update(
+            """
+            UPDATE saved_map SET catalog_revision_id = ?, name = ?, description = ?,
+                state = CAST(? AS jsonb), node_count = ?, edge_count = ?, version = ?,
+                updated_by_id = ?, updated_at = ?
+            WHERE catalog_id = ? AND id = ? AND version = ?
+                $ownerClause
+            """.trimIndent(),
+            *arguments.toTypedArray(),
         )
         if (rows == 0) {
             val actual = jdbc.query(
@@ -89,8 +104,18 @@ class PostgresSavedMapRepository(
     }
 
     @Transactional
-    override fun delete(catalogId: String, savedMapId: String) {
-        if (jdbc.update("DELETE FROM saved_map WHERE catalog_id = ? AND id = ?", catalogId, savedMapId) == 0) {
+    override fun delete(catalogId: String, savedMapId: String, ownerId: String?) {
+        val deleted = if (ownerId == null) {
+            jdbc.update("DELETE FROM saved_map WHERE catalog_id = ? AND id = ?", catalogId, savedMapId)
+        } else {
+            jdbc.update(
+                "DELETE FROM saved_map WHERE catalog_id = ? AND id = ? AND owner_id = ?",
+                catalogId,
+                savedMapId,
+                ownerId,
+            )
+        }
+        if (deleted == 0) {
             throw SavedMapNotFoundException(catalogId, savedMapId)
         }
     }
@@ -105,7 +130,24 @@ class PostgresSavedMapRepository(
         nodeCount = rs.getInt("node_count"),
         edgeCount = rs.getInt("edge_count"),
         version = rs.getLong("version"),
+        ownerId = rs.getString("owner_id"),
+        ownerName = rs.getString("owner_name"),
+        createdById = rs.getString("created_by_id"),
+        createdByName = rs.getString("created_by_name"),
+        updatedById = rs.getString("updated_by_id"),
+        updatedByName = rs.getString("updated_by_name"),
         createdAt = rs.getTimestamp("created_at").toInstant(),
         updatedAt = rs.getTimestamp("updated_at").toInstant(),
     )
+
+    private companion object {
+        val SELECT_MAP = """
+            SELECT sm.*, owner.display_name AS owner_name,
+                creator.display_name AS created_by_name, updater.display_name AS updated_by_name
+            FROM saved_map sm
+            LEFT JOIN app_user owner ON owner.id = sm.owner_id
+            LEFT JOIN app_user creator ON creator.id = sm.created_by_id
+            LEFT JOIN app_user updater ON updater.id = sm.updated_by_id
+        """.trimIndent()
+    }
 }

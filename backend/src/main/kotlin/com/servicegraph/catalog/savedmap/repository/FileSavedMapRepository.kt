@@ -27,21 +27,24 @@ class FileSavedMapRepository(
     private val catalogsRoot = Path(dataDirectory).toAbsolutePath().normalize().resolve("catalogs")
 
     @Synchronized
-    override fun list(catalogId: String): List<SavedMap> {
+    override fun list(catalogId: String, ownerId: String?): List<SavedMap> {
         val directory = savedMapsDirectory(catalogId, create = false)
         if (!directory.exists()) return emptyList()
         return Files.list(directory).use { paths ->
             paths
                 .filter { it.isRegularFile() && it.fileName.toString().endsWith(JSON_SUFFIX) }
                 .map(::read)
+                .filter { ownerId == null || it.ownerId == ownerId }
                 .sorted(compareByDescending<SavedMap> { it.updatedAt }.thenBy { it.name })
                 .toList()
         }
     }
 
     @Synchronized
-    override fun find(catalogId: String, savedMapId: String): SavedMap =
-        read(savedMapFile(catalogId, savedMapId, createDirectory = false))
+    override fun find(catalogId: String, savedMapId: String, ownerId: String?): SavedMap =
+        read(savedMapFile(catalogId, savedMapId, createDirectory = false)).also {
+            if (ownerId != null && it.ownerId != ownerId) throw SavedMapNotFoundException(catalogId, savedMapId)
+        }
 
     @Synchronized
     override fun create(savedMap: SavedMap): SavedMap {
@@ -64,8 +67,11 @@ class FileSavedMapRepository(
     }
 
     @Synchronized
-    override fun delete(catalogId: String, savedMapId: String) {
+    override fun delete(catalogId: String, savedMapId: String, ownerId: String?) {
         val destination = savedMapFile(catalogId, savedMapId, createDirectory = false)
+        if (ownerId != null && read(destination).ownerId != ownerId) {
+            throw SavedMapNotFoundException(catalogId, savedMapId)
+        }
         if (!Files.deleteIfExists(destination)) throw SavedMapNotFoundException(catalogId, savedMapId)
     }
 

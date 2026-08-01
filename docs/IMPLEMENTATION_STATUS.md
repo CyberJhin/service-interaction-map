@@ -245,6 +245,30 @@ PostgreSQL persistence verification on 2026-08-01:
 - the dump restored successfully into an isolated verification database containing all 14 catalogs;
 - nginx continued proxying successfully after backend recreation through dynamic Docker DNS.
 
+## Stage 10: local users and authorization
+
+- [x] One-time installation setup creates the first administrator without default credentials.
+- [x] Public account creation closes after setup; administrators create later accounts.
+- [x] Passwords use BCrypt cost 12 and never leave the identity layer as hashes.
+- [x] Server-side sessions use an HttpOnly, SameSite cookie and rotate on login.
+- [x] State-changing API calls require a cookie/header CSRF token pair.
+- [x] Catalogs and immutable revisions remain shared reference data.
+- [x] Saved maps are owner-scoped and expose creator/last-editor metadata.
+- [x] Legacy unowned maps transfer atomically to the first administrator.
+- [x] PostgreSQL indexes support username lookup and owner-scoped map listing.
+- [x] The frontend includes first-run setup, login, logout and administrator user management.
+
+Local-account verification on 2026-08-01:
+
+- backend: 65 tests passed, including PostgreSQL 16 setup, CSRF, role checks and
+  owner-isolated saved-map workspaces;
+- frontend: 55 unit tests passed; ESLint and production TypeScript/Vite build passed;
+- Playwright: all 18 catalog, graph, revision and saved-map scenarios passed with four workers;
+- live Docker PostgreSQL upgraded from Flyway V1 to V2 while preserving 14 catalogs
+  and one legacy saved map; the first-admin screen opened without console errors;
+- unauthenticated catalog access returned 401, setup without CSRF returned 403,
+  and the application deliberately remains in first-run state with no default credentials.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

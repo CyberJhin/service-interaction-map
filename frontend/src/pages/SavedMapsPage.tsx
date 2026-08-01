@@ -206,6 +206,7 @@ function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMig
           <span className={`saved-map-revision ${outdated ? 'is-outdated' : ''}`}><History size={14} /> R{revisionNumber ?? '?' }{outdated ? ' · есть новая' : ''}</span>
           <h3 title={map.name}>{map.name}</h3>
           <p>{map.description || 'Без описания'}</p>
+          <p className="saved-map-audit">Владелец: {map.ownerName ?? 'Локальная область'} · изменил: {map.updatedByName ?? map.ownerName ?? '—'}</p>
         </div>
         <dl>
           <div><dt>Сервисы</dt><dd>{map.nodeCount}</dd></div>

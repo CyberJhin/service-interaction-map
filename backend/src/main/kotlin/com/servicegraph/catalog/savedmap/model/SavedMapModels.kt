@@ -47,6 +47,12 @@ data class SavedMap(
     val nodeCount: Int,
     val edgeCount: Int,
     val version: Long,
+    val ownerId: String? = null,
+    val ownerName: String? = null,
+    val createdById: String? = null,
+    val createdByName: String? = null,
+    val updatedById: String? = null,
+    val updatedByName: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 )

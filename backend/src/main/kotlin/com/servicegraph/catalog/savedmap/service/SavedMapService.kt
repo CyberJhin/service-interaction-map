@@ -13,6 +13,7 @@ import com.servicegraph.catalog.savedmap.model.SavedMapState
 import com.servicegraph.catalog.savedmap.model.SavedMapViewport
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.catalog.service.CatalogService
+import com.servicegraph.identity.security.CurrentActorProvider
 import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.UUID
@@ -22,10 +23,11 @@ class SavedMapService(
     private val repository: SavedMapRepository,
     private val catalogService: CatalogService,
     private val objectMapper: ObjectMapper,
+    private val actors: CurrentActorProvider,
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
-        val maps = repository.list(catalogId).map { materializeRevision(withoutCamera(it)) }
+        val maps = repository.list(catalogId, actors.current().id).map { materializeRevision(withoutCamera(it)) }
         val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty) ?: return maps
         return maps.filter {
             it.name.contains(normalizedQuery, ignoreCase = true) ||
@@ -35,7 +37,7 @@ class SavedMapService(
 
     fun get(catalogId: String, savedMapId: String): SavedMap {
         catalogService.get(catalogId)
-        return materializeRevision(withoutCamera(repository.find(catalogId, savedMapId)))
+        return materializeRevision(withoutCamera(repository.find(catalogId, savedMapId, actors.current().id)))
     }
 
     fun create(catalogId: String, request: CreateSavedMapRequest): SavedMap {
@@ -44,6 +46,7 @@ class SavedMapService(
         val state = normalizeAndValidate(request.state, graph)
         validateStateSize(state)
         val now = Instant.now()
+        val actor = actors.current()
         val counts = snapshotCounts(catalogId, revisionId, state)
         return repository.create(
             SavedMap(
@@ -56,6 +59,12 @@ class SavedMapService(
                 nodeCount = counts.first,
                 edgeCount = counts.second,
                 version = 1,
+                ownerId = actor.id,
+                ownerName = actor.displayName,
+                createdById = actor.id,
+                createdByName = actor.displayName,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
                 createdAt = now,
                 updatedAt = now,
             ),
@@ -68,7 +77,8 @@ class SavedMapService(
         request: UpdateSavedMapRequest,
     ): SavedMap {
         require(request.version > 0) { "Version must be positive" }
-        val current = materializeRevision(repository.find(catalogId, savedMapId))
+        val actor = actors.current()
+        val current = materializeRevision(repository.find(catalogId, savedMapId, actor.id))
         val revisionId = requireNotNull(current.catalogRevisionId)
         require(request.catalogRevisionId == null || request.catalogRevisionId == revisionId) {
             "A saved map revision can only be changed by creating a migration copy"
@@ -84,6 +94,8 @@ class SavedMapService(
                 state = state,
                 nodeCount = counts.first,
                 edgeCount = counts.second,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
                 updatedAt = Instant.now(),
             ),
             request.version,
@@ -96,13 +108,20 @@ class SavedMapService(
         request: CopySavedMapRequest,
     ): SavedMap {
         catalogService.get(catalogId)
-        val source = materializeRevision(withoutCamera(repository.find(catalogId, savedMapId)))
+        val actor = actors.current()
+        val source = materializeRevision(withoutCamera(repository.find(catalogId, savedMapId, actor.id)))
         val now = Instant.now()
         return repository.create(
             source.copy(
                 id = "map-${UUID.randomUUID()}",
                 name = request.name?.let(::normalizeName) ?: "${source.name} — копия",
                 version = 1,
+                ownerId = actor.id,
+                ownerName = actor.displayName,
+                createdById = actor.id,
+                createdByName = actor.displayName,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
                 createdAt = now,
                 updatedAt = now,
             ),
@@ -111,7 +130,7 @@ class SavedMapService(
 
     fun delete(catalogId: String, savedMapId: String) {
         catalogService.get(catalogId)
-        repository.delete(catalogId, savedMapId)
+        repository.delete(catalogId, savedMapId, actors.current().id)
     }
 
     fun migrationPreview(
@@ -155,6 +174,7 @@ class SavedMapService(
             "Saved map cannot be migrated because its root service is absent in the target revision"
         }
         val now = Instant.now()
+        val actor = actors.current()
         return repository.create(
             source.copy(
                 id = "map-${UUID.randomUUID()}",
@@ -165,6 +185,12 @@ class SavedMapService(
                 nodeCount = requireNotNull(preview.nodeCount),
                 edgeCount = requireNotNull(preview.edgeCount),
                 version = 1,
+                ownerId = actor.id,
+                ownerName = actor.displayName,
+                createdById = actor.id,
+                createdByName = actor.displayName,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
                 createdAt = now,
                 updatedAt = now,
             ),

@@ -1,0 +1,206 @@
+package com.servicegraph.identity
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.mock.web.MockHttpSession
+import org.springframework.mock.web.MockMultipartFile
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.multipart
+import org.springframework.test.web.servlet.post
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.utility.DockerImageName
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@Testcontainers
+@SpringBootTest(
+    properties = [
+        "service-map.persistence=postgres",
+        "service-map.security.enabled=true",
+        "service-map.migrate-legacy-data=false",
+        "spring.flyway.enabled=true",
+    ],
+)
+@AutoConfigureMockMvc
+class LocalAccountSecurityIntegrationTest {
+    @Autowired lateinit var mockMvc: MockMvc
+    @Autowired lateinit var objectMapper: ObjectMapper
+
+    @Test
+    fun `first admin creates users and saved maps stay in their owner workspace`() {
+        mockMvc.get("/api/v1/auth/session").andExpect {
+            status { isOk() }
+            cookie { exists("XSRF-TOKEN") }
+            jsonPath("$.authenticated") { value(false) }
+            jsonPath("$.setupRequired") { value(true) }
+        }
+        mockMvc.get("/api/v1/catalogs/catalog-00000000-0000-0000-0000-000000000000/status").andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("AUTHENTICATION_REQUIRED") }
+        }
+        mockMvc.post("/api/v1/auth/setup") {
+            contentType = MediaType.APPLICATION_JSON
+            content = adminSetup()
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("ACCESS_DENIED") }
+        }
+
+        val setup = mockMvc.post("/api/v1/auth/setup") {
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = adminSetup()
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.authenticated") { value(true) }
+            jsonPath("$.user.username") { value("admin") }
+            jsonPath("$.user.role") { value("ADMIN") }
+        }.andReturn()
+        val adminSession = setup.request.session as MockHttpSession
+
+        mockMvc.post("/api/v1/auth/setup") {
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = adminSetup()
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("IDENTITY_CONFLICT") }
+        }
+
+        mockMvc.post("/api/v1/users") {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","displayName":"Аналитик","password":"Strong workspace pass 2026!","role":"USER"}"""
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.username") { value("analyst") }
+            jsonPath("$.role") { value("USER") }
+        }
+
+        val upload = mockMvc.multipart("/api/v1/catalogs") {
+            with(reuseSession(adminSession))
+            with(csrf())
+            file(MockMultipartFile("file", "catalog.zip", "application/zip", catalogZip()))
+        }.andExpect { status { isCreated() } }.andReturn()
+        val catalogId = json(upload.response.contentAsString)["catalogId"].asText()
+
+        val adminMap = mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = savedMapRequest("Admin workspace")
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.ownerName") { value("Администратор") }
+            jsonPath("$.createdByName") { value("Администратор") }
+            jsonPath("$.updatedByName") { value("Администратор") }
+        }.andReturn()
+        val adminMapId = json(adminMap.response.contentAsString)["id"].asText()
+
+        val login = mockMvc.post("/api/v1/auth/login") {
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","password":"Strong workspace pass 2026!"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.user.displayName") { value("Аналитик") }
+        }.andReturn()
+        val analystSession = login.request.session as MockHttpSession
+
+        mockMvc.get("/api/v1/users") { with(reuseSession(analystSession)) }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("ACCESS_DENIED") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(0) }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps/{mapId}", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+        }.andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("SAVED_MAP_NOT_FOUND") }
+        }
+        mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = savedMapRequest("Analyst workspace")
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.ownerName") { value("Аналитик") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].name") { value("Analyst workspace") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(adminSession)) }.andExpect {
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].name") { value("Admin workspace") }
+        }
+    }
+
+    private fun adminSetup() =
+        """{"username":"admin","displayName":"Администратор","password":"Strong setup pass 2026!"}"""
+
+    private fun savedMapRequest(name: String) = """
+        {"name":"$name","state":{"schemaVersion":1,"rootServiceIds":["orders-service"],"depth":1,
+        "expandedServiceIds":[],"hiddenServiceIds":[],"protocols":["REST"],"direction":"BOTH",
+        "layout":"RADIAL","viewport":{"x":0,"y":0,"zoom":1},"selectedElement":null}}
+    """.trimIndent()
+
+    private fun catalogZip() = zip(
+        mapOf(
+            "orders-service/config.yaml" to "spring:\n  application:\n    name: orders-service\nintegration:\n  billing-service:\n    base-url: http://billing-service",
+            "billing-service/config.yaml" to "spring:\n  application:\n    name: billing-service",
+        ),
+    )
+
+    private fun zip(entries: Map<String, String>): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { output -> entries.forEach { (name, content) ->
+            output.putNextEntry(ZipEntry(name)); output.write(content.toByteArray()); output.closeEntry()
+        } }
+        return bytes.toByteArray()
+    }
+
+    private fun json(value: String): JsonNode = objectMapper.readTree(value)
+
+    private fun reuseSession(session: MockHttpSession) = RequestPostProcessor { request ->
+        request.setSession(session)
+        request
+    }
+
+    companion object {
+        private val sourceRoot: Path = Files.createTempDirectory("service-map-auth-source-")
+
+        @Container
+        @JvmStatic
+        val postgres = PostgreSQLContainer<Nothing>(DockerImageName.parse("postgres:16-alpine"))
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun properties(registry: DynamicPropertyRegistry) {
+            registry.add("spring.datasource.url", postgres::getJdbcUrl)
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("service-map.source-storage-dir") { sourceRoot.toString() }
+        }
+    }
+}
