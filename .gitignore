@@ -3,6 +3,8 @@
 .idea/
 *.iml
 data/
+storage/
+backups/
 frontend/node_modules/
 frontend/dist/
 frontend/test-results/

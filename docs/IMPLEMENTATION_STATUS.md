@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-07-28
+Last updated: 2026-08-01
 
 ## Roadmap
 
@@ -13,6 +13,8 @@ Last updated: 2026-07-28
 | 5 | Layout and details | Complete |
 | 6 | Diagnostics and overrides | Complete |
 | 7 | Export and hardening | Complete |
+| 8 | Saved maps and immutable catalog revisions | Complete |
+| 9 | PostgreSQL persistence and source storage | Complete |
 
 ## Stage 1 acceptance checklist
 
@@ -206,6 +208,18 @@ Stage 7 verification on 2026-07-28:
   `/actuator/health` through the frontend proxy returned `UP`;
 - CSP and the remaining nginx security headers were verified on the live response.
 
+## Stage 9 acceptance checklist
+
+- [x] Flyway owns the PostgreSQL schema.
+- [x] Catalogs, immutable revision snapshots and saved maps use transactional repositories.
+- [x] Services and relations are persisted in normalized, indexed revision tables.
+- [x] Optimistic saved-map updates use an atomic version predicate.
+- [x] Original ZIP/YAML sources use a separate persistent Docker volume.
+- [x] Existing JSON catalogs and saved maps are imported once without deleting their files.
+- [x] PostgreSQL and source volumes have coordinated backup and restore scripts.
+- [x] Docker Compose waits for PostgreSQL readiness before starting the backend.
+- [x] Full backend/frontend/E2E and live Docker restart verification.
+
 ## MVP acceptance summary
 
 Catalog revision verification on 2026-08-01:
@@ -216,6 +230,20 @@ Catalog revision verification on 2026-08-01:
 - frontend unit tests: 53 passed;
 - Playwright: 18 scenarios passed, including the complete revision workflow;
 - production TypeScript/Vite build and ESLint passed.
+
+PostgreSQL persistence verification on 2026-08-01:
+
+- backend: 64 tests passed, including PostgreSQL 16 Testcontainers, transaction rollback,
+  optimistic locking and idempotent legacy migration;
+- frontend: 53 unit tests passed; ESLint and production Vite build passed;
+- Playwright: all 18 scenarios passed against the updated stack;
+- 14 existing catalogs, 15 revisions, 359 normalized services, 424 normalized
+  relations and 1 saved map migrated into PostgreSQL;
+- original YAML was read from the separate source volume through its database storage key;
+- PostgreSQL restart preserved all data and the backend connection recovered;
+- backup produced a PostgreSQL custom dump, source archive and matching SHA-256 manifest;
+- the dump restored successfully into an isolated verification database containing all 14 catalogs;
+- nginx continued proxying successfully after backend recreation through dynamic Docker DNS.
 
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,

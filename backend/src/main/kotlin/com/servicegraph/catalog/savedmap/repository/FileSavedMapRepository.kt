@@ -7,6 +7,7 @@ import com.servicegraph.catalog.savedmap.exception.SavedMapNotFoundException
 import com.servicegraph.catalog.savedmap.exception.SavedMapVersionConflictException
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Repository
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -18,6 +19,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
 
 @Repository
+@ConditionalOnProperty(name = ["service-map.persistence"], havingValue = "file", matchIfMissing = true)
 class FileSavedMapRepository(
     private val objectMapper: ObjectMapper,
     @Value("\${service-map.data-dir:./data}") dataDirectory: String,

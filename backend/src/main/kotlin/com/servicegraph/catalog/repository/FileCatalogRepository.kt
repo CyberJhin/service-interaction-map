@@ -8,6 +8,7 @@ import com.servicegraph.catalog.exception.CatalogNotFoundException
 import com.servicegraph.catalog.model.PersistedCatalog
 import com.servicegraph.catalog.model.CatalogRevision
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Repository
 import java.io.BufferedInputStream
 import java.io.InputStream
@@ -21,6 +22,7 @@ import kotlin.io.path.Path
 import kotlin.io.path.exists
 
 @Repository
+@ConditionalOnProperty(name = ["service-map.persistence"], havingValue = "file", matchIfMissing = true)
 class FileCatalogRepository(
     private val objectMapper: ObjectMapper,
     @Value("\${service-map.data-dir:./data}") dataDirectory: String,

@@ -50,8 +50,10 @@ Useful local endpoints:
 - OpenAPI JSON: `http://localhost:8080/api-docs`
 - Health: `http://localhost:8080/actuator/health`
 
-Catalog data is stored under `./data/catalogs` by default. Override it with
-`SERVICE_MAP_DATA_DIR`.
+Without the production profile, catalog data is stored under
+`./data/catalogs` for lightweight local development and tests. Docker uses
+PostgreSQL for catalogs, revisions, normalized services/relations and saved
+maps. Original ZIP/YAML sources are kept in a separate persistent volume.
 
 ## Run the frontend
 
@@ -102,13 +104,28 @@ Open `http://localhost:8088`. The frontend container proxies `/api` and
 `/actuator` to the backend. Swagger UI remains available directly at
 `http://localhost:8080/swagger-ui.html`.
 
-Catalog state is bind-mounted from `./data` into `/app/data`. For deployment on
-a different origin, set `SERVICE_MAP_CORS_ALLOWED_ORIGINS` in
-`docker-compose.yml` or the container environment. Multiple origins are
-comma-separated.
+The first PostgreSQL startup imports former catalogs from `./data` without
+changing or deleting those files. Subsequent starts skip catalogs already in
+the database. PostgreSQL and uploaded source archives use separate named Docker
+volumes. For deployment on a different origin, set
+`SERVICE_MAP_CORS_ALLOWED_ORIGINS` in `docker-compose.yml` or the container
+environment. Multiple origins are comma-separated.
 
 Stop the stack without deleting catalog data:
 
 ```powershell
 docker compose down
+```
+
+Do not add `-v` unless the database and source archives must be permanently
+deleted. Create a coordinated database/files backup with:
+
+```powershell
+powershell -File scripts/backup.ps1
+```
+
+Restore it during a maintenance window with:
+
+```powershell
+powershell -File scripts/restore.ps1 -BackupDirectory ./backups/service-map-YYYYMMDD-HHMMSS
 ```
