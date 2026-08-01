@@ -1,11 +1,14 @@
 import type {
   CatalogImportResponse,
   CatalogStatusResponse,
+  CatalogRevision,
+  CatalogRevisionComparison,
   GraphDirection,
   GraphResponse,
   LayoutMode,
   RelationProtocol,
   SavedMap,
+  SavedMapMigrationPreview,
   CreateSavedMapRequest,
   UpdateSavedMapRequest,
   ServiceRelation,
@@ -53,6 +56,7 @@ export interface GraphRequest {
   includeSelfLoops?: boolean
   search?: string
   layout?: LayoutMode
+  revisionId?: string
 }
 
 export const api = {
@@ -66,18 +70,37 @@ export const api = {
   status: (catalogId: string) =>
     request<CatalogStatusResponse>(`/api/v1/catalogs/${catalogId}/status`),
 
-  services: (catalogId: string, query?: string) => {
+  revisions: (catalogId: string) =>
+    request<CatalogRevision[]>(`/api/v1/catalogs/${catalogId}/revisions`),
+
+  async importRevision(catalogId: string, file: File): Promise<CatalogRevision> {
+    const body = new FormData()
+    body.append('file', file)
+    return request(`/api/v1/catalogs/${catalogId}/revisions`, { method: 'POST', body })
+  },
+
+  compareRevisions: (catalogId: string, from: string, to: string) => {
+    const params = new URLSearchParams({ from, to })
+    return request<CatalogRevisionComparison>(`/api/v1/catalogs/${catalogId}/revisions/compare?${params}`)
+  },
+
+  services: (catalogId: string, query?: string, revisionId?: string) => {
     const params = new URLSearchParams()
     if (query?.trim()) params.set('query', query.trim())
+    if (revisionId) params.set('revisionId', revisionId)
     const suffix = params.size ? `?${params}` : ''
     return request<ServiceSummary[]>(`/api/v1/catalogs/${catalogId}/services${suffix}`)
   },
 
-  service: (catalogId: string, serviceId: string) =>
-    request<ServiceDetails>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}`),
+  service: (catalogId: string, serviceId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceDetails>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}${suffix}`)
+  },
 
-  serviceSource: (catalogId: string, serviceId: string) =>
-    request<ServiceSource>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}/source`),
+  serviceSource: (catalogId: string, serviceId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceSource>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}/source${suffix}`)
+  },
 
   graph: (catalogId: string, graphRequest: GraphRequest, signal?: AbortSignal) => {
     const params = new URLSearchParams({
@@ -89,11 +112,14 @@ export const api = {
       includeSelfLoops: String(graphRequest.includeSelfLoops ?? false),
     })
     if (graphRequest.search?.trim()) params.set('search', graphRequest.search.trim())
+    if (graphRequest.revisionId) params.set('revisionId', graphRequest.revisionId)
     return request<GraphResponse>(`/api/v1/catalogs/${catalogId}/graph?${params}`, { signal })
   },
 
-  relation: (catalogId: string, relationId: string) =>
-    request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}`),
+  relation: (catalogId: string, relationId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}${suffix}`)
+  },
 
   savedMaps: (catalogId: string, query?: string) => {
     const params = new URLSearchParams()
@@ -128,4 +154,16 @@ export const api = {
 
   deleteSavedMap: (catalogId: string, savedMapId: string) =>
     request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, { method: 'DELETE' }),
+
+  previewSavedMapMigration: (catalogId: string, savedMapId: string, targetRevisionId?: string) =>
+    request<SavedMapMigrationPreview>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetRevisionId: targetRevisionId ?? null }),
+    }),
+
+  migrateSavedMapCopy: (catalogId: string, savedMapId: string, targetRevisionId?: string, name?: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-copies`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetRevisionId: targetRevisionId ?? null, name: name?.trim() || null }),
+    }),
 }

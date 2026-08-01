@@ -40,6 +40,7 @@ data class SavedMapState(
 data class SavedMap(
     val id: String,
     val catalogId: String,
+    val catalogRevisionId: String? = null,
     val name: String,
     val description: String?,
     val state: SavedMapState,

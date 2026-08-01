@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, Copy, GitFork, Network, Pencil, Search, Trash2 } from 'lucide-react'
+import { ArrowRight, CircleAlert, Copy, GitFork, History, Network, Pencil, Search, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
@@ -13,6 +13,12 @@ export function SavedMapsPage() {
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [editingMap, setEditingMap] = useState<SavedMap>()
+  const [migratingMap, setMigratingMap] = useState<SavedMap>()
+  const revisions = useQuery({
+    queryKey: ['catalog-revisions', catalogId],
+    queryFn: () => api.revisions(catalogId),
+  })
+  const activeRevision = revisions.data?.find((revision) => revision.active)
   const query = useQuery({
     queryKey: ['saved-maps', catalogId],
     queryFn: () => api.savedMaps(catalogId),
@@ -59,6 +65,19 @@ export function SavedMapsPage() {
       void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
     },
   })
+  const migrationPreview = useQuery({
+    queryKey: ['saved-map-migration-preview', catalogId, migratingMap?.id, activeRevision?.id],
+    queryFn: () => api.previewSavedMapMigration(catalogId, migratingMap!.id, activeRevision!.id),
+    enabled: Boolean(migratingMap && activeRevision),
+  })
+  const migrate = useMutation({
+    mutationFn: (map: SavedMap) => api.migrateSavedMapCopy(catalogId, map.id, activeRevision?.id),
+    onSuccess: () => {
+      setMigratingMap(undefined)
+      void queryClient.invalidateQueries({ queryKey: ['saved-maps', catalogId] })
+    },
+    onError: (value: Error) => setError(value.message),
+  })
 
   return (
     <AppShell catalogId={catalogId} title="Сохранённые карты">
@@ -92,6 +111,9 @@ export function SavedMapsPage() {
               map={map}
               catalogId={catalogId}
               pending={copy.isPending || remove.isPending}
+              revisionNumber={revisions.data?.find((revision) => revision.id === map.catalogRevisionId)?.number}
+              outdated={Boolean(activeRevision && map.catalogRevisionId !== activeRevision.id)}
+              onMigrate={() => setMigratingMap(map)}
               onCopy={() => copy.mutate(map)}
               onEdit={() => {
                 edit.reset()
@@ -131,14 +153,43 @@ export function SavedMapsPage() {
           if (editingMap) edit.mutate({ map: editingMap, name, description })
         }}
       />
+      {migratingMap && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="action-dialog migration-dialog" role="dialog" aria-modal="true" aria-labelledby="migration-title">
+            <button className="icon-button action-dialog__close" onClick={() => setMigratingMap(undefined)} aria-label="Закрыть"><X size={18} /></button>
+            <p className="eyebrow">Перенос через копию</p>
+            <h2 id="migration-title">Обновить «{migratingMap.name}»</h2>
+            <p className="muted">Исходная карта останется на своей ревизии. Будет создана независимая копия на активной схеме.</p>
+            {migrationPreview.isPending && <div className="empty-state">Сопоставляем сервисы…</div>}
+            {migrationPreview.isError && <div className="error-banner" role="alert">{migrationPreview.error.message}</div>}
+            {migrationPreview.data && <div className="migration-report">
+              <div><span>Ревизия</span><strong>{revisionLabel(revisions.data, migrationPreview.data.sourceRevisionId)} <ArrowRight size={15} /> {revisionLabel(revisions.data, migrationPreview.data.targetRevisionId)}</strong></div>
+              <div><span>Сервисы после переноса</span><strong>{migrationPreview.data.nodeCount ?? '—'}</strong></div>
+              <div><span>Связи после переноса</span><strong>{migrationPreview.data.edgeCount ?? '—'}</strong></div>
+              {(migrationPreview.data.removedExpandedServiceIds.length + migrationPreview.data.removedHiddenServiceIds.length > 0) &&
+                <div className="migration-warning"><CircleAlert size={18} /><span>Исчезнувшие настройки будут исключены только из новой копии: {[...migrationPreview.data.removedExpandedServiceIds, ...migrationPreview.data.removedHiddenServiceIds].join(', ')}</span></div>}
+              {!migrationPreview.data.canMigrate && <div className="error-banner">Ключевой сервис отсутствует: {migrationPreview.data.missingRootServiceIds.join(', ')}</div>}
+            </div>}
+            <div className="action-dialog__actions">
+              <button className="secondary-button" onClick={() => setMigratingMap(undefined)}>Отмена</button>
+              <button className="primary-button" disabled={!migrationPreview.data?.canMigrate || migrate.isPending} onClick={() => migrate.mutate(migratingMap)}>
+                {migrate.isPending ? 'Создаём копию…' : 'Создать копию на новой ревизии'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </AppShell>
   )
 }
 
-function SavedMapCard({ map, catalogId, pending, onCopy, onEdit, onDelete }: {
+function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMigrate, onCopy, onEdit, onDelete }: {
   map: SavedMap
   catalogId: string
   pending: boolean
+  revisionNumber?: number
+  outdated: boolean
+  onMigrate: () => void
   onCopy: () => void
   onEdit: () => void
   onDelete: () => void
@@ -152,6 +203,7 @@ function SavedMapCard({ map, catalogId, pending, onCopy, onEdit, onDelete }: {
       </div>
       <div className="saved-map-card__body">
         <div>
+          <span className={`saved-map-revision ${outdated ? 'is-outdated' : ''}`}><History size={14} /> R{revisionNumber ?? '?' }{outdated ? ' · есть новая' : ''}</span>
           <h3 title={map.name}>{map.name}</h3>
           <p>{map.description || 'Без описания'}</p>
         </div>
@@ -162,6 +214,7 @@ function SavedMapCard({ map, catalogId, pending, onCopy, onEdit, onDelete }: {
         </dl>
         <div className="saved-map-card__actions">
           <Link className="primary-button primary-button--compact" to={`/catalogs/${catalogId}/map?savedMap=${encodeURIComponent(map.id)}`}>Открыть</Link>
+          {outdated && <button className="secondary-button secondary-button--compact" type="button" disabled={pending} onClick={onMigrate}>Перенести</button>}
           <button className="icon-button" type="button" disabled={pending} onClick={onEdit} title="Переименовать"><Pencil size={17} /></button>
           <button className="icon-button" type="button" disabled={pending} onClick={onCopy} title="Создать копию"><Copy size={17} /></button>
           <button className="icon-button icon-button--danger" type="button" disabled={pending} onClick={onDelete} title="Удалить"><Trash2 size={17} /></button>
@@ -169,4 +222,8 @@ function SavedMapCard({ map, catalogId, pending, onCopy, onEdit, onDelete }: {
       </div>
     </article>
   )
+}
+
+function revisionLabel(revisions: Awaited<ReturnType<typeof api.revisions>> | undefined, id: string) {
+  return `R${revisions?.find((revision) => revision.id === id)?.number ?? '?'}`
 }

@@ -5,6 +5,8 @@ import com.servicegraph.catalog.graph.model.ServiceGraph
 import com.servicegraph.catalog.savedmap.dto.CopySavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.CreateSavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.UpdateSavedMapRequest
+import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationPreviewResponse
+import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationRequest
 import com.servicegraph.catalog.savedmap.exception.SavedMapStateTooLargeException
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import com.servicegraph.catalog.savedmap.model.SavedMapState
@@ -23,7 +25,7 @@ class SavedMapService(
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
-        val maps = repository.list(catalogId).map(::withoutCamera)
+        val maps = repository.list(catalogId).map { materializeRevision(withoutCamera(it)) }
         val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty) ?: return maps
         return maps.filter {
             it.name.contains(normalizedQuery, ignoreCase = true) ||
@@ -33,19 +35,21 @@ class SavedMapService(
 
     fun get(catalogId: String, savedMapId: String): SavedMap {
         catalogService.get(catalogId)
-        return withoutCamera(repository.find(catalogId, savedMapId))
+        return materializeRevision(withoutCamera(repository.find(catalogId, savedMapId)))
     }
 
     fun create(catalogId: String, request: CreateSavedMapRequest): SavedMap {
-        val graph = catalogService.readyGraph(catalogId)
+        val revisionId = request.catalogRevisionId ?: currentRevisionId(catalogId)
+        val graph = catalogService.readyGraph(catalogId, revisionId)
         val state = normalizeAndValidate(request.state, graph)
         validateStateSize(state)
         val now = Instant.now()
-        val counts = snapshotCounts(catalogId, state)
+        val counts = snapshotCounts(catalogId, revisionId, state)
         return repository.create(
             SavedMap(
                 id = "map-${UUID.randomUUID()}",
                 catalogId = catalogId,
+                catalogRevisionId = revisionId,
                 name = normalizeName(request.name),
                 description = normalizeDescription(request.description),
                 state = state,
@@ -64,11 +68,15 @@ class SavedMapService(
         request: UpdateSavedMapRequest,
     ): SavedMap {
         require(request.version > 0) { "Version must be positive" }
-        val graph = catalogService.readyGraph(catalogId)
-        val current = repository.find(catalogId, savedMapId)
+        val current = materializeRevision(repository.find(catalogId, savedMapId))
+        val revisionId = requireNotNull(current.catalogRevisionId)
+        require(request.catalogRevisionId == null || request.catalogRevisionId == revisionId) {
+            "A saved map revision can only be changed by creating a migration copy"
+        }
+        val graph = catalogService.readyGraph(catalogId, revisionId)
         val state = normalizeAndValidate(request.state, graph)
         validateStateSize(state)
-        val counts = snapshotCounts(catalogId, state)
+        val counts = snapshotCounts(catalogId, revisionId, state)
         return repository.update(
             current.copy(
                 name = normalizeName(request.name),
@@ -88,7 +96,7 @@ class SavedMapService(
         request: CopySavedMapRequest,
     ): SavedMap {
         catalogService.get(catalogId)
-        val source = withoutCamera(repository.find(catalogId, savedMapId))
+        val source = materializeRevision(withoutCamera(repository.find(catalogId, savedMapId)))
         val now = Instant.now()
         return repository.create(
             source.copy(
@@ -104,6 +112,63 @@ class SavedMapService(
     fun delete(catalogId: String, savedMapId: String) {
         catalogService.get(catalogId)
         repository.delete(catalogId, savedMapId)
+    }
+
+    fun migrationPreview(
+        catalogId: String,
+        savedMapId: String,
+        request: SavedMapMigrationRequest,
+    ): SavedMapMigrationPreviewResponse {
+        val source = get(catalogId, savedMapId)
+        val targetRevisionId = request.targetRevisionId ?: currentRevisionId(catalogId)
+        val targetGraph = catalogService.readyGraph(catalogId, targetRevisionId)
+        val missingRoots = source.state.rootServiceIds.filter { targetGraph.nodes[it]?.resolved != true }
+        val removedExpanded = source.state.expandedServiceIds.filter { targetGraph.nodes[it]?.resolved != true }
+        val removedHidden = source.state.hiddenServiceIds.filter { it !in targetGraph.nodes }
+        val migratedState = if (missingRoots.isEmpty()) source.state.copy(
+            expandedServiceIds = source.state.expandedServiceIds - removedExpanded.toSet(),
+            hiddenServiceIds = source.state.hiddenServiceIds - removedHidden.toSet(),
+            selectedElement = null,
+        ) else null
+        val counts = migratedState?.let { snapshotCounts(catalogId, targetRevisionId, it) }
+        return SavedMapMigrationPreviewResponse(
+            sourceRevisionId = requireNotNull(source.catalogRevisionId),
+            targetRevisionId = targetRevisionId,
+            canMigrate = migratedState != null,
+            missingRootServiceIds = missingRoots,
+            removedExpandedServiceIds = removedExpanded,
+            removedHiddenServiceIds = removedHidden,
+            migratedState = migratedState,
+            nodeCount = counts?.first,
+            edgeCount = counts?.second,
+        )
+    }
+
+    fun migrationCopy(
+        catalogId: String,
+        savedMapId: String,
+        request: SavedMapMigrationRequest,
+    ): SavedMap {
+        val source = get(catalogId, savedMapId)
+        val preview = migrationPreview(catalogId, savedMapId, request)
+        require(preview.canMigrate && preview.migratedState != null) {
+            "Saved map cannot be migrated because its root service is absent in the target revision"
+        }
+        val now = Instant.now()
+        return repository.create(
+            source.copy(
+                id = "map-${UUID.randomUUID()}",
+                catalogRevisionId = preview.targetRevisionId,
+                name = request.name?.let(::normalizeName)
+                    ?: "${source.name} — ревизия ${revisionNumber(catalogId, preview.targetRevisionId)}",
+                state = preview.migratedState,
+                nodeCount = requireNotNull(preview.nodeCount),
+                edgeCount = requireNotNull(preview.edgeCount),
+                version = 1,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
     }
 
     private fun normalizeAndValidate(state: SavedMapState, graph: ServiceGraph): SavedMapState {
@@ -153,7 +218,7 @@ class SavedMapService(
         state = savedMap.state.copy(viewport = SavedMapViewport.DEFAULT),
     )
 
-    private fun snapshotCounts(catalogId: String, state: SavedMapState): Pair<Int, Int> {
+    private fun snapshotCounts(catalogId: String, revisionId: String, state: SavedMapState): Pair<Int, Int> {
         val roots = state.rootServiceIds + state.expandedServiceIds
         val views = roots.map { root ->
             catalogService.graph(
@@ -165,6 +230,7 @@ class SavedMapService(
                 includeUnresolved = true,
                 includeSelfLoops = false,
                 search = null,
+                revisionId = revisionId,
             )
         }
         val hidden = state.hiddenServiceIds.toSet()
@@ -199,6 +265,20 @@ class SavedMapService(
     private fun stripControlCharacters(value: String): String = value.filterNot {
         Character.isISOControl(it.code)
     }
+
+    private fun materializeRevision(savedMap: SavedMap): SavedMap = savedMap.copy(
+        catalogRevisionId = savedMap.catalogRevisionId ?: catalogService.revisions(savedMap.catalogId)
+            .minBy { it.number }
+            .id,
+    )
+
+    private fun currentRevisionId(catalogId: String): String = catalogService.revisions(catalogId)
+        .first { it.active }
+        .id
+
+    private fun revisionNumber(catalogId: String, revisionId: String): Int = catalogService.revisions(catalogId)
+        .first { it.id == revisionId }
+        .number
 
     private companion object {
         const val MAXIMUM_STATE_BYTES = 256 * 1024

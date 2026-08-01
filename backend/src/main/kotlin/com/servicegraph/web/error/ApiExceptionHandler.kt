@@ -6,6 +6,7 @@ import com.servicegraph.catalog.exception.CatalogNotReadyException
 import com.servicegraph.catalog.exception.UnknownAliasException
 import com.servicegraph.catalog.exception.UnknownBindingException
 import com.servicegraph.catalog.exception.UnknownServiceException
+import com.servicegraph.catalog.exception.DuplicateCatalogRevisionException
 import com.servicegraph.catalog.savedmap.exception.SavedMapNotFoundException
 import com.servicegraph.catalog.savedmap.exception.SavedMapStateTooLargeException
 import com.servicegraph.catalog.savedmap.exception.SavedMapVersionConflictException
@@ -43,6 +44,10 @@ class ApiExceptionHandler {
     @ExceptionHandler(CatalogNotReadyException::class)
     fun notReady(error: CatalogNotReadyException, request: HttpServletRequest) =
         problem(HttpStatus.CONFLICT, "CATALOG_NOT_READY", error.message.orEmpty(), request)
+
+    @ExceptionHandler(DuplicateCatalogRevisionException::class)
+    fun duplicateRevision(error: DuplicateCatalogRevisionException, request: HttpServletRequest) =
+        problem(HttpStatus.CONFLICT, "DUPLICATE_CATALOG_REVISION", error.message.orEmpty(), request)
 
     @ExceptionHandler(SavedMapVersionConflictException::class)
     fun savedMapConflict(error: SavedMapVersionConflictException, request: HttpServletRequest) =

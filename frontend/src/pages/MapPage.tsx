@@ -150,16 +150,17 @@ export function MapPage() {
     }, { replace })
   }, [setParams])
 
-  const servicesQuery = useQuery({
-    queryKey: ['services', catalogId],
-    queryFn: () => api.services(catalogId),
-    enabled: Boolean(catalogId),
-  })
-
   const savedMapQuery = useQuery({
     queryKey: ['saved-map', catalogId, savedMapId],
     queryFn: () => api.savedMap(catalogId, savedMapId),
     enabled: Boolean(catalogId && savedMapId),
+  })
+  const revisionId = savedMapId ? savedMapQuery.data?.catalogRevisionId : undefined
+  const revisionReady = !savedMapId || Boolean(revisionId)
+  const servicesQuery = useQuery({
+    queryKey: ['services', catalogId, revisionId],
+    queryFn: () => api.services(catalogId, undefined, revisionId),
+    enabled: Boolean(catalogId && revisionReady),
   })
 
   useEffect(() => {
@@ -214,6 +215,7 @@ export function MapPage() {
       direction,
       protocolsKey,
       expandedNodeIds.join(','),
+      revisionId,
     ],
     queryFn: async ({ signal }) => {
       const results = await Promise.allSettled(
@@ -222,6 +224,7 @@ export function MapPage() {
           depth: queryRoot === root ? depth : 1,
           direction,
           protocols,
+          revisionId,
         }, signal)),
       )
       const primary = results[0]
@@ -240,7 +243,7 @@ export function MapPage() {
       })
       return { responses, failures }
     },
-    enabled: Boolean(catalogId && root),
+    enabled: Boolean(catalogId && root && revisionReady),
     placeholderData: (previous) => (
       previous?.responses.some((response) => response.rootServiceId === root)
         ? previous
@@ -295,12 +298,19 @@ export function MapPage() {
     queryKey: ['catalog-status', catalogId],
     queryFn: () => api.status(catalogId),
   })
+  const revisionsQuery = useQuery({
+    queryKey: ['catalog-revisions', catalogId],
+    queryFn: () => api.revisions(catalogId),
+    enabled: Boolean(catalogId && savedMapId),
+  })
+  const openedRevision = revisionsQuery.data?.find((item) => item.id === revisionId)
+  const currentRevision = revisionsQuery.data?.find((item) => item.active)
   const graphViewSource = useMemo(
     () => ({ data: graphData, protocolsKey }),
     [graphData, protocolsKey],
   )
   const jsonExportUrl = root
-    ? `/api/v1/catalogs/${catalogId}/graph/export.json?root=${encodeURIComponent(root)}&depth=${depth}&direction=${direction}&protocols=${protocols.join(',')}`
+    ? `/api/v1/catalogs/${catalogId}/graph/export.json?root=${encodeURIComponent(root)}&depth=${depth}&direction=${direction}&protocols=${protocols.join(',')}${revisionId ? `&revisionId=${encodeURIComponent(revisionId)}` : ''}`
     : '#'
 
   const visibleGraph = useMemo(() => {
@@ -1002,6 +1012,7 @@ export function MapPage() {
       const updated = await api.updateSavedMap(catalogId, savedMap.id, {
         name: savedMap.name,
         description: savedMap.description,
+        catalogRevisionId: savedMap.catalogRevisionId,
         state: currentSavedState,
         version: savedMap.version,
       })
@@ -1050,6 +1061,7 @@ export function MapPage() {
       const created = await api.createSavedMap(catalogId, {
         name,
         description: description || null,
+        catalogRevisionId: revisionId,
         state: currentSavedState,
       })
       acceptSavedMap(created)
@@ -1076,6 +1088,9 @@ export function MapPage() {
           {dirty
             ? 'Есть несохранённые изменения'
             : `Сохранено ${formatSavedTime(savedMapQuery.data.updatedAt)} · ${savedMapQuery.data.name}`}
+          {openedRevision && <span className={`map-revision-context ${openedRevision.active ? '' : 'is-outdated'}`}>
+            R{openedRevision.number}{!openedRevision.active && currentRevision ? ` · доступна R${currentRevision.number}` : ''}
+          </span>}
         </span>
       ) : undefined}
       actions={(
@@ -1183,6 +1198,7 @@ export function MapPage() {
           {(selectedNode || selectedEdges) && (
             <DetailsPanel
               catalogId={catalogId}
+              revisionId={revisionId}
               node={selectedNode}
               edges={selectedEdges}
               onClose={clearSelection}

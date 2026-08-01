@@ -27,15 +27,20 @@ class CatalogService(
     private val graphQueryService: GraphQueryService,
     private val graphBuildService: GraphBuildService,
 ) {
-    fun get(catalogId: String): PersistedCatalog = repository.find(catalogId)
+    fun get(catalogId: String): PersistedCatalog = repository.ensureLegacyRevision(catalogId)
 
-    fun serviceSource(catalogId: String, serviceId: String): ServiceSourceResponse {
-        val catalog = repository.find(catalogId)
+    fun get(catalogId: String, revisionId: String?): PersistedCatalog =
+        if (revisionId == null) get(catalogId) else repository.findRevision(catalogId, revisionId)
+
+    fun revisions(catalogId: String) = repository.listRevisions(catalogId)
+
+    fun serviceSource(catalogId: String, serviceId: String, revisionId: String? = null): ServiceSourceResponse {
+        val catalog = get(catalogId, revisionId)
         val service = catalog.parsingResult?.services
             ?.find { it.identity.canonicalId == serviceId }
             ?: throw NoSuchElementException("Source configuration for service '$serviceId' was not found")
         val relativeFilePath = service.identity.sourceFile
-        val bytes = repository.readSourceFile(catalogId, relativeFilePath)
+        val bytes = repository.readSourceFile(catalogId, relativeFilePath, revisionId)
             ?: throw NoSuchElementException("Source configuration '$relativeFilePath' was not found in the archive")
         val content = bytes.toString(Charsets.UTF_8)
         return ServiceSourceResponse(
@@ -56,8 +61,9 @@ class CatalogService(
         includeUnresolved: Boolean,
         includeSelfLoops: Boolean,
         search: String?,
+        revisionId: String? = null,
     ): GraphView = graphQueryService.query(
-        readyGraph(catalogId),
+        readyGraph(catalogId, revisionId),
         GraphQuery(
             rootServiceId = root,
             maxDepth = depth,
@@ -149,6 +155,6 @@ class CatalogService(
 
     fun delete(catalogId: String) = repository.delete(catalogId)
 
-    fun readyGraph(catalogId: String): ServiceGraph =
-        repository.find(catalogId).graph ?: throw CatalogNotReadyException(catalogId)
+    fun readyGraph(catalogId: String, revisionId: String? = null): ServiceGraph =
+        get(catalogId, revisionId).graph ?: throw CatalogNotReadyException(catalogId)
 }

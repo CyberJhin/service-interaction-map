@@ -6,6 +6,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.servicegraph.catalog.exception.CatalogNotFoundException
 import com.servicegraph.catalog.model.PersistedCatalog
+import com.servicegraph.catalog.model.CatalogRevision
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Repository
 import java.io.BufferedInputStream
@@ -47,6 +48,78 @@ class FileCatalogRepository(
         return destination
     }
 
+    @Synchronized
+    override fun saveRevision(catalog: PersistedCatalog, source: ByteArray) {
+        val revisionId = requireNotNull(catalog.currentRevisionId) { "Catalog revision ID is required" }
+        require(REVISION_ID.matches(revisionId)) { "Invalid revision ID" }
+        val directory = revisionDirectory(catalog.catalogId, revisionId)
+        check(!directory.exists()) { "Catalog revision '$revisionId' already exists" }
+        val temporaryDirectory = directory.resolveSibling("$revisionId.tmp")
+        deleteRecursively(temporaryDirectory)
+        Files.createDirectories(temporaryDirectory)
+        try {
+            atomicJson(temporaryDirectory.resolve("normalized-catalog.json"), catalog)
+            atomicBytes(temporaryDirectory.resolve("source.zip"), source)
+            atomicMove(temporaryDirectory, directory)
+            storeSource(catalog.catalogId, source.inputStream())
+            save(catalog)
+        } catch (error: Exception) {
+            deleteRecursively(temporaryDirectory)
+            if (runCatching { find(catalog.catalogId).currentRevisionId }.getOrNull() != revisionId) {
+                deleteRecursively(directory)
+            }
+            throw error
+        }
+    }
+
+    @Synchronized
+    override fun ensureLegacyRevision(catalogId: String): PersistedCatalog {
+        val catalog = find(catalogId)
+        if (catalog.currentRevisionId != null) return catalog
+        val revisionId = "revision-${catalogId.removePrefix("catalog-")}"
+        val archive = catalogDirectory(catalogId).resolve("source.zip")
+        val source = if (archive.exists()) Files.readAllBytes(archive) else ByteArray(0)
+        val migrated = catalog.copy(
+            currentRevisionId = revisionId,
+            currentRevisionNumber = 1,
+            sourceHash = sha256(source),
+        )
+        saveRevision(migrated, source)
+        return migrated
+    }
+
+    override fun listRevisions(catalogId: String): List<CatalogRevision> {
+        val current = ensureLegacyRevision(catalogId)
+        val directory = revisionsDirectory(catalogId)
+        return Files.list(directory).use { paths ->
+            paths.filter(Files::isDirectory)
+                .map { revisionPath ->
+                    val snapshot = Files.newInputStream(revisionPath.resolve("normalized-catalog.json")).use {
+                        objectMapper.readValue<PersistedCatalog>(it)
+                    }
+                    CatalogRevision(
+                        id = requireNotNull(snapshot.currentRevisionId),
+                        catalogId = snapshot.catalogId,
+                        number = snapshot.currentRevisionNumber,
+                        sourceHash = snapshot.sourceHash.orEmpty(),
+                        createdAt = snapshot.updatedAt,
+                        summary = requireNotNull(snapshot.summary),
+                        active = snapshot.currentRevisionId == current.currentRevisionId,
+                    )
+                }
+                .sorted(compareByDescending<CatalogRevision> { it.number })
+                .toList()
+        }
+    }
+
+    override fun findRevision(catalogId: String, revisionId: String): PersistedCatalog {
+        ensureLegacyRevision(catalogId)
+        require(REVISION_ID.matches(revisionId)) { "Invalid revision ID" }
+        val file = revisionDirectory(catalogId, revisionId).resolve("normalized-catalog.json")
+        if (!file.exists()) throw CatalogNotFoundException("$catalogId/$revisionId")
+        return Files.newInputStream(file).use(objectMapper::readValue)
+    }
+
     override fun save(catalog: PersistedCatalog) {
         val directory = catalogDirectory(catalog.catalogId)
         check(directory.exists()) { "Catalog directory does not exist: ${catalog.catalogId}" }
@@ -66,7 +139,7 @@ class FileCatalogRepository(
         return Files.newInputStream(file).use(objectMapper::readValue)
     }
 
-    override fun readSourceFile(catalogId: String, relativeFilePath: String): ByteArray? {
+    override fun readSourceFile(catalogId: String, relativeFilePath: String, revisionId: String?): ByteArray? {
         val normalizedPath = relativeFilePath.replace('\\', '/')
         require(
             normalizedPath.isNotBlank() &&
@@ -74,7 +147,11 @@ class FileCatalogRepository(
                 normalizedPath.split('/').none { it.isBlank() || it == "." || it == ".." },
         ) { "Invalid source file path" }
 
-        val archive = catalogDirectory(catalogId).resolve("source.zip")
+        val effectiveRevisionId = revisionId ?: find(catalogId).currentRevisionId
+        val archive = effectiveRevisionId?.let {
+            require(REVISION_ID.matches(it)) { "Invalid revision ID" }
+            revisionDirectory(catalogId, it).resolve("source.zip")
+        } ?: catalogDirectory(catalogId).resolve("source.zip")
         if (!archive.exists()) throw CatalogNotFoundException(catalogId)
         var suffixMatch: ByteArray? = null
         var suffixMatches = 0
@@ -145,6 +222,20 @@ class FileCatalogRepository(
         return directory
     }
 
+    private fun revisionsDirectory(catalogId: String): Path =
+        catalogDirectory(catalogId).resolve("revisions").also(Files::createDirectories)
+
+    private fun revisionDirectory(catalogId: String, revisionId: String): Path {
+        val root = revisionsDirectory(catalogId)
+        val directory = root.resolve(revisionId).normalize()
+        require(directory.startsWith(root)) { "Invalid revision path" }
+        return directory
+    }
+
+    private fun sha256(content: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(content)
+        .joinToString("") { "%02x".format(it) }
+
     private fun deleteRecursively(directory: Path) {
         if (!directory.exists()) return
         Files.walk(directory).use { paths ->
@@ -154,6 +245,7 @@ class FileCatalogRepository(
 
     private companion object {
         val CATALOG_ID = Regex("catalog-[0-9a-fA-F-]{36}")
+        val REVISION_ID = Regex("revision-[0-9a-fA-F-]{36}")
         const val MAX_SOURCE_FILE_BYTES = 5 * 1024 * 1024
     }
 }

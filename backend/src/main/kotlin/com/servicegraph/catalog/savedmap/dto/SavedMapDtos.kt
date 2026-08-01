@@ -13,6 +13,7 @@ data class CreateSavedMapRequest(
     val name: String,
     @field:Size(max = 1000)
     val description: String? = null,
+    val catalogRevisionId: String? = null,
     @field:Valid
     val state: SavedMapState,
 )
@@ -23,6 +24,7 @@ data class UpdateSavedMapRequest(
     val name: String,
     @field:Size(max = 1000)
     val description: String? = null,
+    val catalogRevisionId: String? = null,
     @field:Valid
     val state: SavedMapState,
     val version: Long,
@@ -33,9 +35,28 @@ data class CopySavedMapRequest(
     val name: String? = null,
 )
 
+data class SavedMapMigrationRequest(
+    val targetRevisionId: String? = null,
+    @field:Size(max = 120)
+    val name: String? = null,
+)
+
+data class SavedMapMigrationPreviewResponse(
+    val sourceRevisionId: String,
+    val targetRevisionId: String,
+    val canMigrate: Boolean,
+    val missingRootServiceIds: List<String>,
+    val removedExpandedServiceIds: List<String>,
+    val removedHiddenServiceIds: List<String>,
+    val migratedState: SavedMapState?,
+    val nodeCount: Int?,
+    val edgeCount: Int?,
+)
+
 data class SavedMapResponse(
     val id: String,
     val catalogId: String,
+    val catalogRevisionId: String,
     val name: String,
     val description: String?,
     val state: SavedMapState,
@@ -49,6 +70,7 @@ data class SavedMapResponse(
 fun SavedMap.toResponse() = SavedMapResponse(
     id = id,
     catalogId = catalogId,
+    catalogRevisionId = requireNotNull(catalogRevisionId),
     name = name,
     description = description,
     state = state,

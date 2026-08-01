@@ -18,6 +18,7 @@ export interface ImportSummary {
 export interface CatalogImportResponse {
   catalogId: string
   status: CatalogStatus
+  revisionId: string | null
 }
 
 export interface CatalogStatusResponse {
@@ -30,6 +31,31 @@ export interface CatalogStatusResponse {
   failureDetail: string | null
   createdAt: string
   updatedAt: string
+  currentRevisionId: string | null
+  currentRevisionNumber: number
+}
+
+export interface CatalogRevision {
+  id: string
+  catalogId: string
+  number: number
+  sourceHash: string
+  createdAt: string
+  summary: ImportSummary
+  active: boolean
+}
+
+export interface RevisionChangeSet {
+  added: string[]
+  removed: string[]
+  changed: string[]
+}
+
+export interface CatalogRevisionComparison {
+  fromRevision: CatalogRevision
+  toRevision: CatalogRevision
+  services: RevisionChangeSet
+  relations: RevisionChangeSet
 }
 
 export interface Diagnostic {
@@ -191,6 +217,7 @@ export interface SavedMapState {
 export interface SavedMap {
   id: string
   catalogId: string
+  catalogRevisionId: string
   name: string
   description: string | null
   state: SavedMapState
@@ -204,9 +231,22 @@ export interface SavedMap {
 export interface CreateSavedMapRequest {
   name: string
   description?: string | null
+  catalogRevisionId?: string | null
   state: SavedMapState
 }
 
 export interface UpdateSavedMapRequest extends CreateSavedMapRequest {
   version: number
+}
+
+export interface SavedMapMigrationPreview {
+  sourceRevisionId: string
+  targetRevisionId: string
+  canMigrate: boolean
+  missingRootServiceIds: string[]
+  removedExpandedServiceIds: string[]
+  removedHiddenServiceIds: string[]
+  migratedState: SavedMapState | null
+  nodeCount: number | null
+  edgeCount: number | null
 }

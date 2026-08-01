@@ -18,6 +18,7 @@ import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.security.MessageDigest
 
 @Service
 class CatalogImportService(
@@ -30,7 +31,9 @@ class CatalogImportService(
 
     fun import(file: MultipartFile, name: String?): PersistedCatalog {
         if (file.isEmpty) throw CatalogImportException("EMPTY_FILE", "Uploaded ZIP is empty")
+        val sourceBytes = file.bytes
         val catalogId = "catalog-${UUID.randomUUID()}"
+        val revisionId = "revision-${UUID.randomUUID()}"
         val now = Instant.now()
         repository.create(catalogId)
         var record = PersistedCatalog(
@@ -43,6 +46,9 @@ class CatalogImportService(
             summary = null,
             parsingResult = null,
             graph = null,
+            currentRevisionId = revisionId,
+            currentRevisionNumber = 1,
+            sourceHash = sha256(sourceBytes),
         )
         repository.save(record)
         val started = Instant.now()
@@ -50,7 +56,7 @@ class CatalogImportService(
         MDC.put("catalogId", catalogId)
 
         try {
-            val source = repository.storeSource(catalogId, file.inputStream)
+            val source = repository.storeSource(catalogId, sourceBytes.inputStream())
             zipExtractor.extract(source, workDirectory)
             val parsingResult = parsingService.parse(resolveCatalogRoot(workDirectory))
             val yamlFiles = (
@@ -79,7 +85,7 @@ class CatalogImportService(
                 parsingResult = parsingResult,
                 graph = graph,
             )
-            repository.save(record)
+            repository.saveRevision(record, sourceBytes)
             log.info(
                 "Catalog {} imported in {} ms: services={}, relations={}, diagnostics={}",
                 catalogId,
@@ -109,6 +115,10 @@ class CatalogImportService(
             MDC.remove("catalogId")
         }
     }
+
+    private fun sha256(content: ByteArray): String = MessageDigest.getInstance("SHA-256")
+        .digest(content)
+        .joinToString("") { "%02x".format(it) }
 
     private fun resolveCatalogRoot(extractionRoot: java.nio.file.Path): java.nio.file.Path {
         var current = extractionRoot

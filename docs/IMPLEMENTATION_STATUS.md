@@ -208,6 +208,15 @@ Stage 7 verification on 2026-07-28:
 
 ## MVP acceptance summary
 
+Catalog revision verification on 2026-08-01:
+
+- immutable file snapshots with SHA-256 and legacy-catalog migration;
+- revision-aware graph, service source and saved-map APIs;
+- comparison and saved-map migration-copy integration tests;
+- frontend unit tests: 53 passed;
+- Playwright: 18 scenarios passed, including the complete revision workflow;
+- production TypeScript/Vite build and ESLint passed.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

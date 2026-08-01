@@ -20,17 +20,20 @@ class ServiceController(
     fun services(
         @PathVariable catalogId: String,
         @RequestParam(required = false) query: String?,
-    ): List<ServiceSummaryResponse> = ServiceMapper.summaries(catalogService.get(catalogId), query)
+        @RequestParam(required = false) revisionId: String?,
+    ): List<ServiceSummaryResponse> = ServiceMapper.summaries(catalogService.get(catalogId, revisionId), query)
 
     @GetMapping("/{serviceId}")
     fun service(
         @PathVariable catalogId: String,
         @PathVariable serviceId: String,
-    ): ServiceDetailsResponse = ServiceMapper.details(catalogService.get(catalogId), serviceId)
+        @RequestParam(required = false) revisionId: String?,
+    ): ServiceDetailsResponse = ServiceMapper.details(catalogService.get(catalogId, revisionId), serviceId)
 
     @GetMapping("/{serviceId}/source")
     fun source(
         @PathVariable catalogId: String,
         @PathVariable serviceId: String,
-    ): ServiceSourceResponse = catalogService.serviceSource(catalogId, serviceId)
+        @RequestParam(required = false) revisionId: String?,
+    ): ServiceSourceResponse = catalogService.serviceSource(catalogId, serviceId, revisionId)
 }

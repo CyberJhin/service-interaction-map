@@ -5,6 +5,7 @@ import {
   Map,
   PanelsTopLeft,
   Upload,
+  History,
 } from 'lucide-react'
 import type { PropsWithChildren, ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
@@ -33,6 +34,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
     { to: `/catalogs/${catalogId}/map`, label: 'Карта', icon: Map },
     { to: `/catalogs/${catalogId}/services`, label: 'Сервисы', icon: Boxes },
     { to: `/catalogs/${catalogId}/saved-maps`, label: 'Сохранённые карты', icon: PanelsTopLeft },
+    { to: `/catalogs/${catalogId}/revisions`, label: 'Ревизии', icon: History },
   ]
 
   return (

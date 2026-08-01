@@ -4,6 +4,8 @@ import com.servicegraph.catalog.savedmap.dto.CopySavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.CreateSavedMapRequest
 import com.servicegraph.catalog.savedmap.dto.SavedMapResponse
 import com.servicegraph.catalog.savedmap.dto.UpdateSavedMapRequest
+import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationPreviewResponse
+import com.servicegraph.catalog.savedmap.dto.SavedMapMigrationRequest
 import com.servicegraph.catalog.savedmap.dto.toResponse
 import com.servicegraph.catalog.savedmap.service.SavedMapService
 import jakarta.validation.Valid
@@ -61,6 +63,25 @@ class SavedMapController(
         @Valid @RequestBody request: CopySavedMapRequest = CopySavedMapRequest(),
     ): ResponseEntity<SavedMapResponse> {
         val savedMap = service.copy(catalogId, savedMapId, request)
+        return ResponseEntity.created(
+            URI.create("/api/v1/catalogs/$catalogId/saved-maps/${savedMap.id}"),
+        ).body(savedMap.toResponse())
+    }
+
+    @PostMapping("/{savedMapId}/migration-preview")
+    fun migrationPreview(
+        @PathVariable catalogId: String,
+        @PathVariable savedMapId: String,
+        @Valid @RequestBody request: SavedMapMigrationRequest = SavedMapMigrationRequest(),
+    ): SavedMapMigrationPreviewResponse = service.migrationPreview(catalogId, savedMapId, request)
+
+    @PostMapping("/{savedMapId}/migration-copies")
+    fun migrationCopy(
+        @PathVariable catalogId: String,
+        @PathVariable savedMapId: String,
+        @Valid @RequestBody request: SavedMapMigrationRequest = SavedMapMigrationRequest(),
+    ): ResponseEntity<SavedMapResponse> {
+        val savedMap = service.migrationCopy(catalogId, savedMapId, request)
         return ResponseEntity.created(
             URI.create("/api/v1/catalogs/$catalogId/saved-maps/${savedMap.id}"),
         ).body(savedMap.toResponse())

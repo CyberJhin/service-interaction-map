@@ -32,6 +32,7 @@ class GraphController(
         @RequestParam(defaultValue = "true") includeUnresolved: Boolean,
         @RequestParam(defaultValue = "false") includeSelfLoops: Boolean,
         @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) revisionId: String?,
     ): GraphResponse {
         val protocolSet = parseProtocols(protocols)
         val view = catalogService.graph(
@@ -43,9 +44,10 @@ class GraphController(
             includeUnresolved,
             includeSelfLoops,
             search,
+            revisionId,
         )
         return GraphMapper.response(
-            catalogService.get(catalogId),
+            catalogService.get(catalogId, revisionId),
             view,
             root,
             depth,
@@ -60,7 +62,8 @@ class GraphController(
     fun relation(
         @PathVariable catalogId: String,
         @PathVariable relationId: String,
-    ): ServiceRelation = catalogService.readyGraph(catalogId).relations[relationId]
+        @RequestParam(required = false) revisionId: String?,
+    ): ServiceRelation = catalogService.readyGraph(catalogId, revisionId).relations[relationId]
         ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Relation '$relationId' was not found")
 
     @GetMapping("/diagnostics")
@@ -68,7 +71,8 @@ class GraphController(
         @PathVariable catalogId: String,
         @RequestParam(required = false) severity: DiagnosticSeverity?,
         @RequestParam(required = false) code: String?,
-    ): List<Diagnostic> = catalogService.readyGraph(catalogId).diagnostics.filter {
+        @RequestParam(required = false) revisionId: String?,
+    ): List<Diagnostic> = catalogService.readyGraph(catalogId, revisionId).diagnostics.filter {
         (severity == null || it.severity == severity) &&
             (code.isNullOrBlank() || it.code == code)
     }
@@ -82,6 +86,7 @@ class GraphController(
         @RequestParam(required = false) protocols: String?,
         @RequestParam(defaultValue = "true") includeUnresolved: Boolean,
         @RequestParam(defaultValue = "false") includeSelfLoops: Boolean,
+        @RequestParam(required = false) revisionId: String?,
     ): GraphResponse = graph(
         catalogId,
         root,
@@ -91,6 +96,7 @@ class GraphController(
         includeUnresolved,
         includeSelfLoops,
         null,
+        revisionId,
     )
 
     private fun parseProtocols(value: String?): Set<RelationProtocol> {

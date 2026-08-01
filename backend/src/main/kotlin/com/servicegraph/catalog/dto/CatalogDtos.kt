@@ -7,6 +7,7 @@ import java.time.Instant
 data class CatalogImportResponse(
     val catalogId: String,
     val status: CatalogStatus,
+    val revisionId: String? = null,
 )
 
 data class CatalogStatusResponse(
@@ -19,4 +20,6 @@ data class CatalogStatusResponse(
     val failureDetail: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val currentRevisionId: String? = null,
+    val currentRevisionNumber: Int = 1,
 )

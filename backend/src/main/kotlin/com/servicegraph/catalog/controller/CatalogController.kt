@@ -30,7 +30,7 @@ class CatalogController(
     ): ResponseEntity<CatalogImportResponse> {
         val catalog = importService.import(file, name)
         return ResponseEntity.created(URI.create("/api/v1/catalogs/${catalog.catalogId}"))
-            .body(CatalogImportResponse(catalog.catalogId, catalog.status))
+            .body(CatalogImportResponse(catalog.catalogId, catalog.status, catalog.currentRevisionId))
     }
 
     @GetMapping("/{catalogId}/status")
@@ -46,6 +46,8 @@ class CatalogController(
             failureDetail = catalog.failureDetail,
             createdAt = catalog.createdAt,
             updatedAt = catalog.updatedAt,
+            currentRevisionId = catalog.currentRevisionId,
+            currentRevisionNumber = catalog.currentRevisionNumber,
         )
     }
 
