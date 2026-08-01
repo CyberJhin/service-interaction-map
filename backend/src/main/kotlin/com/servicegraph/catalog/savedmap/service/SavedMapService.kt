@@ -21,6 +21,7 @@ import com.servicegraph.catalog.savedmap.model.SavedMapVersion
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.catalog.service.CatalogService
 import com.servicegraph.identity.security.CurrentActorProvider
+import com.servicegraph.identity.model.LocalUser
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -230,6 +231,9 @@ class SavedMapService(
 
     fun members(catalogId: String, savedMapId: String): List<SavedMapMembership> =
         access.listMembers(get(catalogId, savedMapId))
+
+    fun memberCandidates(catalogId: String, savedMapId: String): List<LocalUser> =
+        access.candidateUsers(get(catalogId, savedMapId))
 
     @Transactional
     fun setMember(catalogId: String, savedMapId: String, username: String, role: SavedMapRole): SavedMapMembership {

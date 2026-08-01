@@ -7,6 +7,8 @@ import com.servicegraph.catalog.savedmap.dto.SetSavedMapMemberRequest
 import com.servicegraph.catalog.savedmap.dto.SetSavedMapVisibilityRequest
 import com.servicegraph.catalog.savedmap.dto.toResponse
 import com.servicegraph.catalog.savedmap.service.SavedMapService
+import com.servicegraph.identity.dto.LocalUserResponse
+import com.servicegraph.identity.dto.toResponse
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -30,6 +32,15 @@ class SavedMapAccessController(
     ): List<SavedMapMemberResponse> {
         catalogAccess.requireViewer(catalogId)
         return service.members(catalogId, savedMapId).map { it.toResponse() }
+    }
+
+    @GetMapping("/members/candidates")
+    fun memberCandidates(
+        @PathVariable catalogId: String,
+        @PathVariable savedMapId: String,
+    ): List<LocalUserResponse> {
+        catalogAccess.requireViewer(catalogId)
+        return service.memberCandidates(catalogId, savedMapId).map { it.toResponse() }
     }
 
     @PutMapping("/members")

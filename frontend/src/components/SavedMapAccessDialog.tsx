@@ -1,14 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LockKeyhole, Shield, Trash2, UserPlus, UsersRound, X } from 'lucide-react'
+import { LockKeyhole, Trash2, UserPlus, UsersRound, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import type { SavedMap, SavedMapRole, SavedMapVisibility } from '../types/api'
-
-const roleLabels: Record<SavedMapRole, string> = {
-  VIEWER: 'Просмотр',
-  EDITOR: 'Редактор',
-  OWNER: 'Владелец',
-}
+import { UserSelect } from './UserSelect'
 
 export function SavedMapAccessDialog({ map, catalogId, sharingEnabled, onClose, onMapUpdated }: {
   map: SavedMap
@@ -28,6 +23,11 @@ export function SavedMapAccessDialog({ map, catalogId, sharingEnabled, onClose, 
     queryFn: () => api.savedMapMembers(catalogId, map.id),
     enabled: sharingEnabled,
   })
+  const candidates = useQuery({
+    queryKey: ['saved-map-member-candidates', catalogId, map.id],
+    queryFn: () => api.savedMapMemberCandidates(catalogId, map.id),
+    enabled: sharingEnabled,
+  })
   const visibility = useMutation({
     mutationFn: (value: SavedMapVisibility) => api.setSavedMapVisibility(catalogId, map.id, value, currentMap.version),
     onSuccess: (updated) => {
@@ -37,18 +37,24 @@ export function SavedMapAccessDialog({ map, catalogId, sharingEnabled, onClose, 
     },
   })
   const saveMember = useMutation({
-    mutationFn: () => api.setSavedMapMember(catalogId, map.id, { username: username.trim(), role }),
+    mutationFn: (values?: { username: string; role: SavedMapRole }) => api.setSavedMapMember(catalogId, map.id, values ?? { username, role }),
     onSuccess: () => {
       setUsername('')
       void queryClient.invalidateQueries({ queryKey: ['saved-map-members', catalogId, map.id] })
+      void queryClient.invalidateQueries({ queryKey: ['saved-map-member-candidates', catalogId, map.id] })
     },
   })
   const removeMember = useMutation({
     mutationFn: (userId: string) => api.removeSavedMapMember(catalogId, map.id, userId),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['saved-map-members', catalogId, map.id] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['saved-map-members', catalogId, map.id] })
+      void queryClient.invalidateQueries({ queryKey: ['saved-map-member-candidates', catalogId, map.id] })
+    },
   })
-  const submit = (event: FormEvent) => { event.preventDefault(); saveMember.mutate() }
-  const error = visibility.error ?? saveMember.error ?? removeMember.error
+  const submit = (event: FormEvent) => { event.preventDefault(); saveMember.mutate({ username, role }) }
+  const memberIds = new Set(members.data?.map((member) => member.userId) ?? [])
+  const availableUsers = candidates.data?.filter((user) => !memberIds.has(user.id)) ?? []
+  const error = visibility.error ?? members.error ?? candidates.error ?? saveMember.error ?? removeMember.error
 
   return <div className="modal-backdrop" role="presentation">
     <section className="action-dialog saved-map-access-dialog" role="dialog" aria-modal="true" aria-labelledby="map-access-title">
@@ -70,16 +76,17 @@ export function SavedMapAccessDialog({ map, catalogId, sharingEnabled, onClose, 
 
       {sharingEnabled && <>
         <form className="map-member-form" onSubmit={submit}>
-          <label>Логин<input required value={username} onChange={(event) => setUsername(event.target.value)} placeholder="ivan.petrov" /></label>
+          <UserSelect users={availableUsers} value={username} onChange={setUsername} disabled={candidates.isPending} />
           <label>Роль<select value={role} onChange={(event) => setRole(event.target.value as SavedMapRole)}><option value="VIEWER">Просмотр</option><option value="EDITOR">Редактор</option><option value="OWNER">Владелец</option></select></label>
           <button className="primary-button primary-button--compact" disabled={!username.trim() || saveMember.isPending}><UserPlus size={16} />Добавить</button>
         </form>
+        {!candidates.isPending && availableUsers.length === 0 && <p className="field-hint">Все доступные участники каталога уже добавлены к карте.</p>}
         <div className="map-members-list">
           {members.isPending && <div className="empty-state">Загружаем участников…</div>}
           {members.data?.map((member) => <div className="member-row" key={member.userId}>
             <span className="user-avatar">{member.displayName.slice(0, 1).toUpperCase()}</span>
             <div><strong>{member.displayName}</strong><small>@{member.username}</small></div>
-            <span className={`catalog-role catalog-role--${member.role.toLowerCase()}`}>{member.role === 'OWNER' && <Shield size={13} />}{roleLabels[member.role]}</span>
+            <select className="member-role-select" aria-label={`Роль ${member.username}`} value={member.role} disabled={saveMember.isPending} onChange={(event) => saveMember.mutate({ username: member.username, role: event.target.value as SavedMapRole })}><option value="VIEWER">Просмотр</option><option value="EDITOR">Редактор</option><option value="OWNER">Владелец</option></select>
             <button className="icon-button icon-button--danger" title="Убрать доступ" disabled={removeMember.isPending} onClick={() => removeMember.mutate(member.userId)}><Trash2 size={16} /></button>
           </div>)}
         </div>

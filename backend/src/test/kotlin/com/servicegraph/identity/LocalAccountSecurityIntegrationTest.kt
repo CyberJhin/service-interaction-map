@@ -97,12 +97,13 @@ class LocalAccountSecurityIntegrationTest {
         }.andReturn()
         val analystId = json(analystCreated.response.contentAsString)["id"].asText()
 
-        mockMvc.post("/api/v1/users") {
+        val outsiderCreated = mockMvc.post("/api/v1/users") {
             with(reuseSession(adminSession))
             with(csrf())
             contentType = MediaType.APPLICATION_JSON
             content = """{"username":"outsider","displayName":"Внешний пользователь","password":"Unrelated secure pass 2026!","role":"USER"}"""
-        }.andExpect { status { isCreated() } }
+        }.andExpect { status { isCreated() } }.andReturn()
+        val outsiderId = json(outsiderCreated.response.contentAsString)["id"].asText()
 
         val upload = mockMvc.multipart("/api/v1/catalogs") {
             with(reuseSession(adminSession))
@@ -110,6 +111,12 @@ class LocalAccountSecurityIntegrationTest {
             file(MockMultipartFile("file", "catalog.zip", "application/zip", catalogZip()))
         }.andExpect { status { isCreated() } }.andReturn()
         val catalogId = json(upload.response.contentAsString)["catalogId"].asText()
+        mockMvc.get("/api/v1/catalogs/{id}/members/candidates", catalogId) {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$[*].username") { value(org.hamcrest.Matchers.containsInAnyOrder("admin", "analyst", "outsider")) }
+        }
 
         val adminMap = mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
             with(reuseSession(adminSession))
@@ -162,6 +169,14 @@ class LocalAccountSecurityIntegrationTest {
             status { isOk() }
             jsonPath("$.username") { value("analyst") }
             jsonPath("$.role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/users/{userId}/catalog-access", analystId) {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].catalogId") { value(catalogId) }
+            jsonPath("$[0].role") { value("VIEWER") }
+            jsonPath("$[0].inherited") { value(false) }
         }
         mockMvc.get("/api/v1/catalogs") { with(reuseSession(analystSession)) }.andExpect {
             status { isOk() }
@@ -229,6 +244,12 @@ class LocalAccountSecurityIntegrationTest {
         }.andExpect {
             status { isOk() }
             jsonPath("$.role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps/{mapId}/members/candidates", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$[*].username") { value(org.hamcrest.Matchers.containsInAnyOrder("admin", "analyst")) }
         }
         mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
             status { isOk() }
@@ -375,6 +396,58 @@ class LocalAccountSecurityIntegrationTest {
             with(reuseSession(analystSession))
             with(csrf())
         }.andExpect { status { isForbidden() } }
+
+        val outsiderLogin = mockMvc.post("/api/v1/auth/login") {
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","password":"Unrelated secure pass 2026!"}"""
+        }.andExpect { status { isOk() } }.andReturn()
+        val outsiderSession = outsiderLogin.request.session as MockHttpSession
+        mockMvc.put("/api/v1/users/{userId}", outsiderId) {
+            with(reuseSession(adminSession)); with(csrf()); contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","displayName":"Внешний администратор","role":"ADMIN","enabled":true}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.role") { value("ADMIN") }
+        }
+        mockMvc.get("/api/v1/users") { with(reuseSession(outsiderSession)) }.andExpect { status { isOk() } }
+        mockMvc.get("/api/v1/users/{userId}/catalog-access", outsiderId) {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            jsonPath("$[0].role") { value("OWNER") }
+            jsonPath("$[0].inherited") { value(true) }
+        }
+        mockMvc.put("/api/v1/users/{userId}", outsiderId) {
+            with(reuseSession(adminSession)); with(csrf()); contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","displayName":"Внешний пользователь","role":"USER","enabled":false}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.get("/api/v1/catalogs") { with(reuseSession(outsiderSession)) }.andExpect { status { isUnauthorized() } }
+        mockMvc.put("/api/v1/users/{userId}", outsiderId) {
+            with(reuseSession(adminSession)); with(csrf()); contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","displayName":"Внешний пользователь","role":"USER","enabled":true,"password":"Replacement secure pass 2026!"}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.post("/api/v1/auth/login") {
+            with(csrf()); contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","password":"Unrelated secure pass 2026!"}"""
+        }.andExpect { status { isUnauthorized() } }
+        mockMvc.post("/api/v1/auth/login") {
+            with(csrf()); contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","password":"Replacement secure pass 2026!"}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.delete("/api/v1/users/{userId}", adminId) {
+            with(reuseSession(adminSession)); with(csrf())
+        }.andExpect { status { isBadRequest() } }
+        mockMvc.delete("/api/v1/users/{userId}", outsiderId) {
+            with(reuseSession(adminSession)); with(csrf())
+        }.andExpect { status { isNoContent() } }
+        mockMvc.delete("/api/v1/users/{userId}", analystId) {
+            with(reuseSession(adminSession)); with(csrf())
+        }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(adminSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$[*].name") { value(org.hamcrest.Matchers.containsInAnyOrder("Admin workspace", "Analyst workspace")) }
+        }
+        mockMvc.get("/api/v1/catalogs") { with(reuseSession(analystSession)) }.andExpect { status { isUnauthorized() } }
     }
 
     private fun adminSetup() =

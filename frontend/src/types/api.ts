@@ -77,6 +77,13 @@ export interface CatalogMember {
   updatedAt: string
 }
 
+export interface UserCatalogAccess {
+  catalogId: string
+  name: string | null
+  role: CatalogRole | null
+  inherited: boolean
+}
+
 export interface CatalogRevision {
   id: string
   catalogId: string

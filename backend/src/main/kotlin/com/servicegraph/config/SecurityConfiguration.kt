@@ -1,6 +1,7 @@
 package com.servicegraph.config
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.servicegraph.identity.security.LocalUserStateFilter
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -17,6 +18,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository
+import org.springframework.security.web.context.SecurityContextHolderFilter
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
@@ -41,6 +43,7 @@ class EnabledSecurityConfiguration(
     fun securityFilterChain(
         http: HttpSecurity,
         securityContextRepository: SecurityContextRepository,
+        localUserStateFilter: LocalUserStateFilter,
     ): SecurityFilterChain {
         val csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse().also {
             it.setCookiePath("/")
@@ -53,6 +56,7 @@ class EnabledSecurityConfiguration(
                     .csrfTokenRequestHandler(csrfHandler)
             }
             .securityContext { it.securityContextRepository(securityContextRepository) }
+            .addFilterAfter(localUserStateFilter, SecurityContextHolderFilter::class.java)
             .requestCache { it.disable() }
             .formLogin { it.disable() }
             .httpBasic { it.disable() }

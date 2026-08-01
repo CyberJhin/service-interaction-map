@@ -26,6 +26,13 @@ data class CatalogMemberResponse(
     val updatedAt: Instant,
 )
 
+data class UserCatalogAccessResponse(
+    val catalogId: String,
+    val name: String?,
+    val role: CatalogRole?,
+    val inherited: Boolean,
+)
+
 data class SetCatalogMemberRequest(
     @field:NotBlank val username: String,
     val role: CatalogRole,

@@ -21,6 +21,11 @@ class PostgresLocalUserRepository(
 
     override fun count(): Int = jdbc.queryForObject("SELECT count(*) FROM app_user", Int::class.java) ?: 0
 
+    override fun adminCount(): Int = jdbc.queryForObject(
+        "SELECT count(*) FROM app_user WHERE role = 'ADMIN' AND enabled = true",
+        Int::class.java,
+    ) ?: 0
+
     override fun findByUsername(username: String): LocalUser? = jdbc.query(
         "SELECT * FROM app_user WHERE username = ?",
         ::map,
@@ -59,6 +64,71 @@ class PostgresLocalUserRepository(
             throw UsernameAlreadyExistsException(user.username)
         }
         return user
+    }
+
+    override fun update(user: LocalUser): LocalUser {
+        try {
+            val updated = jdbc.update(
+                """
+                UPDATE app_user SET username = ?, display_name = ?, password_hash = ?,
+                    role = ?, enabled = ?, updated_at = ?
+                WHERE id = ?
+                """.trimIndent(),
+                user.username,
+                user.displayName,
+                user.passwordHash,
+                user.role.name,
+                user.enabled,
+                Timestamp.from(user.updatedAt),
+                user.id,
+            )
+            if (updated == 0) return user
+        } catch (_: DuplicateKeyException) {
+            throw UsernameAlreadyExistsException(user.username)
+        }
+        return user
+    }
+
+    override fun deleteAndTransferOwnership(userId: String, replacementUserId: String): Boolean {
+        val now = Timestamp.from(java.time.Instant.now())
+        jdbc.update(
+            """
+            INSERT INTO catalog_membership
+                (catalog_id, user_id, role, granted_by_id, created_at, updated_at)
+            SELECT membership.catalog_id, ?, 'OWNER', ?, ?, ?
+            FROM catalog_membership membership
+            WHERE membership.user_id = ? AND membership.role = 'OWNER'
+              AND NOT EXISTS (
+                SELECT 1 FROM catalog_membership other
+                WHERE other.catalog_id = membership.catalog_id
+                  AND other.user_id <> membership.user_id
+                  AND other.role = 'OWNER'
+              )
+            ON CONFLICT (catalog_id, user_id) DO UPDATE SET
+                role = 'OWNER', granted_by_id = EXCLUDED.granted_by_id, updated_at = EXCLUDED.updated_at
+            """.trimIndent(),
+            replacementUserId,
+            replacementUserId,
+            now,
+            now,
+            userId,
+        )
+        jdbc.update(
+            """
+            INSERT INTO saved_map_membership
+                (saved_map_id, user_id, role, granted_by_id, created_at, updated_at)
+            SELECT id, ?, 'OWNER', ?, ?, ? FROM saved_map WHERE owner_id = ?
+            ON CONFLICT (saved_map_id, user_id) DO UPDATE SET
+                role = 'OWNER', granted_by_id = EXCLUDED.granted_by_id, updated_at = EXCLUDED.updated_at
+            """.trimIndent(),
+            replacementUserId,
+            replacementUserId,
+            now,
+            now,
+            userId,
+        )
+        jdbc.update("UPDATE saved_map SET owner_id = ? WHERE owner_id = ?", replacementUserId, userId)
+        return jdbc.update("DELETE FROM app_user WHERE id = ?", userId) > 0
     }
 
     override fun claimLegacySavedMaps(user: LocalUser) {

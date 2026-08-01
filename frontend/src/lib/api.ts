@@ -27,6 +27,7 @@ import type {
   SavedMapVersion,
   SavedMapAuditEvent,
   NotificationInbox,
+  UserCatalogAccess,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -109,6 +110,17 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }),
 
+  updateUser: (userId: string, body: { username: string; displayName: string; role: UserRole; enabled: boolean; password?: string }) =>
+    request<LocalUser>(`/api/v1/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  deleteUser: (userId: string) =>
+    request<void>(`/api/v1/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  userCatalogAccess: (userId: string) =>
+    request<UserCatalogAccess[]>(`/api/v1/users/${encodeURIComponent(userId)}/catalog-access`),
+
   catalogs: () => request<CatalogSummary[]>('/api/v1/catalogs'),
 
   async importCatalog(file: File, name?: string): Promise<CatalogImportResponse> {
@@ -123,6 +135,9 @@ export const api = {
 
   catalogMembers: (catalogId: string) =>
     request<CatalogMember[]>(`/api/v1/catalogs/${catalogId}/members`),
+
+  catalogMemberCandidates: (catalogId: string) =>
+    request<LocalUser[]>(`/api/v1/catalogs/${catalogId}/members/candidates`),
 
   setCatalogMember: (catalogId: string, body: { username: string; role: CatalogRole }) =>
     request<CatalogMember>(`/api/v1/catalogs/${catalogId}/members`, {
@@ -219,6 +234,9 @@ export const api = {
 
   savedMapMembers: (catalogId: string, savedMapId: string) =>
     request<SavedMapMember[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`),
+
+  savedMapMemberCandidates: (catalogId: string, savedMapId: string) =>
+    request<LocalUser[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members/candidates`),
 
   setSavedMapMember: (catalogId: string, savedMapId: string, body: { username: string; role: SavedMapRole }) =>
     request<SavedMapMember>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`, {

@@ -1,6 +1,7 @@
 package com.servicegraph.catalog.access.service
 
 import com.servicegraph.catalog.access.dto.CatalogSummaryResponse
+import com.servicegraph.catalog.access.dto.UserCatalogAccessResponse
 import com.servicegraph.catalog.access.model.CatalogMembership
 import com.servicegraph.catalog.access.model.CatalogRole
 import com.servicegraph.catalog.access.repository.CatalogMembershipRepository
@@ -70,6 +71,34 @@ class CatalogAccessService(
         requireOwner(catalogId)
         if (!securityEnabled) return emptyList()
         return repository().list(catalogId)
+    }
+
+    fun candidateUsers(catalogId: String): List<LocalUser> {
+        requireOwner(catalogId)
+        if (!securityEnabled) return emptyList()
+        return usersProvider.getObject().list().filter { it.enabled }
+    }
+
+    fun eligibleUsers(catalogId: String): List<LocalUser> {
+        catalogs.find(catalogId)
+        if (!securityEnabled) return emptyList()
+        val explicitUserIds = repository().list(catalogId).mapTo(mutableSetOf()) { it.userId }
+        return usersProvider.getObject().list().filter {
+            it.enabled && (it.role == UserRole.ADMIN || it.id in explicitUserIds)
+        }
+    }
+
+    fun accessForUser(userId: String): List<UserCatalogAccessResponse> {
+        val user = usersProvider.getObject().find(userId)
+        val explicitRoles = repository().roles(userId)
+        return catalogs.list().map { catalog ->
+            UserCatalogAccessResponse(
+                catalogId = catalog.catalogId,
+                name = catalog.name,
+                role = if (user.role == UserRole.ADMIN) CatalogRole.OWNER else explicitRoles[catalog.catalogId],
+                inherited = user.role == UserRole.ADMIN,
+            )
+        }
     }
 
     @Transactional

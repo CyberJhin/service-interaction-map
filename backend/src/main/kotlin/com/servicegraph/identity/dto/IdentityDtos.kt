@@ -24,6 +24,14 @@ data class CreateLocalUserRequest(
     val role: UserRole = UserRole.USER,
 )
 
+data class UpdateLocalUserRequest(
+    @field:NotBlank @field:Size(min = 3, max = 64) val username: String,
+    @field:NotBlank @field:Size(max = 120) val displayName: String,
+    val role: UserRole,
+    val enabled: Boolean,
+    @field:Size(min = 12, max = 128) val password: String? = null,
+)
+
 data class LocalUserResponse(
     val id: String,
     val username: String,

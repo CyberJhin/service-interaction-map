@@ -8,6 +8,7 @@ import com.servicegraph.catalog.savedmap.model.SavedMapRole
 import com.servicegraph.catalog.savedmap.model.SavedMapVisibility
 import com.servicegraph.catalog.savedmap.repository.SavedMapMembershipRepository
 import com.servicegraph.identity.security.CurrentActorProvider
+import com.servicegraph.identity.model.LocalUser
 import com.servicegraph.identity.service.LocalUserService
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -47,6 +48,12 @@ class SavedMapAccessService(
         requireOwner(map)
         if (!securityEnabled) return emptyList()
         return repository().list(map.id)
+    }
+
+    fun candidateUsers(map: SavedMap): List<LocalUser> {
+        requireOwner(map)
+        if (!securityEnabled) return emptyList()
+        return catalogAccess.eligibleUsers(map.catalogId)
     }
 
     @Transactional
