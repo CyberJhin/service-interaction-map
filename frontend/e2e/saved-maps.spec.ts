@@ -1,6 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { uploadCatalog } from './catalog-fixture'
 
+test('creates a shared map and lets its owner make it private again', async ({ page }) => {
+  await uploadCatalog(page)
+  await page.getByRole('button', { name: 'Сохранить карту' }).click()
+  const saveDialog = page.getByRole('dialog', { name: 'Сохранить карту' })
+  await saveDialog.getByLabel('Название').fill('Общая архитектура')
+  await saveDialog.getByLabel(/Общая/).click()
+  await saveDialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+
+  const catalogId = catalogIdFromUrl(page.url())
+  await page.goto(`/catalogs/${catalogId}/saved-maps`)
+  const card = page.locator('.saved-map-card').filter({ hasText: 'Общая архитектура' })
+  await expect(card.getByText(/Общая · владелец/)).toBeVisible()
+  await card.getByRole('button', { name: 'Настроить доступ' }).click()
+
+  const accessDialog = page.getByRole('dialog', { name: 'Доступ к «Общая архитектура»' })
+  await expect(accessDialog.getByRole('button', { name: /Общая/ })).toHaveClass(/is-selected/)
+  await accessDialog.getByRole('button', { name: /Личная/ }).click()
+  await accessDialog.getByRole('button', { name: 'Готово' }).click()
+  await expect(card.getByText(/Личная · владелец/)).toBeVisible()
+})
+
 test('protects unsaved saved-map changes from browser back navigation', async ({ page }) => {
   await uploadCatalog(page)
   await createSavedMap(page, 'QA navigation guard')

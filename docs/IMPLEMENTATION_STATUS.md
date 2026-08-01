@@ -291,6 +291,29 @@ Catalog-access verification on 2026-08-01:
 - live Docker PostgreSQL upgraded from Flyway V2 to V3 with all 15 catalogs preserved,
   15 owner memberships created and zero catalogs left without an owner.
 
+## Stage 12: private and shared saved maps
+
+- [x] Every saved map has `PRIVATE` or `SHARED` visibility.
+- [x] Private maps are discoverable only by explicit map members.
+- [x] Shared maps give all catalog participants an implicit VIEWER role.
+- [x] Explicit OWNER, EDITOR and VIEWER memberships control map mutations.
+- [x] Only OWNER changes visibility, manages access and deletes a map.
+- [x] EDITOR updates map state and metadata; VIEWER can open and create a private copy.
+- [x] The last map owner cannot be removed or demoted.
+- [x] Users without catalog access cannot receive map access.
+- [x] Existing maps migrate to private ownership through Flyway V4.
+- [x] The UI provides map scope filters, visibility/role badges and an access dialog.
+
+Saved-map sharing verification on 2026-08-01:
+
+- backend: 65 tests passed from a clean rerun; PostgreSQL integration covers private discovery, explicit VIEWER denial, implicit
+  SHARED viewing, EDITOR updates, last-owner protection and return to PRIVATE;
+- frontend: 58 unit tests passed; ESLint and the production TypeScript/Vite build passed;
+- Playwright: all 20 scenarios passed, including publishing a map and closing it back
+  to private without regressing navigation, conflict handling or graph visuals;
+- live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V4 is applied,
+  both existing maps have an explicit OWNER and no map is left without an owner.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

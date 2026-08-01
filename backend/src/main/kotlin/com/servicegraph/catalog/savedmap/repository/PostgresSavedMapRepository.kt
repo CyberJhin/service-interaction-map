@@ -42,8 +42,8 @@ class PostgresSavedMapRepository(
             """
             INSERT INTO saved_map
                 (id, catalog_id, catalog_revision_id, name, description, state,
-                 node_count, edge_count, version, owner_id, created_by_id, updated_by_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?)
+                 node_count, edge_count, version, visibility, owner_id, created_by_id, updated_by_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
             savedMap.id,
             savedMap.catalogId,
@@ -54,6 +54,7 @@ class PostgresSavedMapRepository(
             savedMap.nodeCount,
             savedMap.edgeCount,
             savedMap.version,
+            savedMap.visibility.name,
             savedMap.ownerId,
             savedMap.createdById,
             savedMap.updatedById,
@@ -75,6 +76,7 @@ class PostgresSavedMapRepository(
             updated.nodeCount,
             updated.edgeCount,
             updated.version,
+            updated.visibility.name,
             updated.updatedById,
             Timestamp.from(updated.updatedAt),
             updated.catalogId,
@@ -84,7 +86,7 @@ class PostgresSavedMapRepository(
         val rows = jdbc.update(
             """
             UPDATE saved_map SET catalog_revision_id = ?, name = ?, description = ?,
-                state = CAST(? AS jsonb), node_count = ?, edge_count = ?, version = ?,
+                state = CAST(? AS jsonb), node_count = ?, edge_count = ?, version = ?, visibility = ?,
                 updated_by_id = ?, updated_at = ?
             WHERE catalog_id = ? AND id = ? AND version = ?
                 $ownerClause
@@ -130,6 +132,7 @@ class PostgresSavedMapRepository(
         nodeCount = rs.getInt("node_count"),
         edgeCount = rs.getInt("edge_count"),
         version = rs.getLong("version"),
+        visibility = com.servicegraph.catalog.savedmap.model.SavedMapVisibility.valueOf(rs.getString("visibility")),
         ownerId = rs.getString("owner_id"),
         ownerName = rs.getString("owner_name"),
         createdById = rs.getString("created_by_id"),

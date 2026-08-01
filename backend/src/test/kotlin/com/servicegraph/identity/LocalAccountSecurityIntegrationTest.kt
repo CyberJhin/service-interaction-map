@@ -85,7 +85,7 @@ class LocalAccountSecurityIntegrationTest {
             jsonPath("$.code") { value("IDENTITY_CONFLICT") }
         }
 
-        mockMvc.post("/api/v1/users") {
+        val analystCreated = mockMvc.post("/api/v1/users") {
             with(reuseSession(adminSession))
             with(csrf())
             contentType = MediaType.APPLICATION_JSON
@@ -94,7 +94,15 @@ class LocalAccountSecurityIntegrationTest {
             status { isCreated() }
             jsonPath("$.username") { value("analyst") }
             jsonPath("$.role") { value("USER") }
-        }
+        }.andReturn()
+        val analystId = json(analystCreated.response.contentAsString)["id"].asText()
+
+        mockMvc.post("/api/v1/users") {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","displayName":"Внешний пользователь","password":"Unrelated secure pass 2026!","role":"USER"}"""
+        }.andExpect { status { isCreated() } }
 
         val upload = mockMvc.multipart("/api/v1/catalogs") {
             with(reuseSession(adminSession))
@@ -111,10 +119,18 @@ class LocalAccountSecurityIntegrationTest {
         }.andExpect {
             status { isCreated() }
             jsonPath("$.ownerName") { value("Администратор") }
+            jsonPath("$.visibility") { value("PRIVATE") }
+            jsonPath("$.currentUserRole") { value("OWNER") }
             jsonPath("$.createdByName") { value("Администратор") }
             jsonPath("$.updatedByName") { value("Администратор") }
         }.andReturn()
         val adminMapId = json(adminMap.response.contentAsString)["id"].asText()
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/members", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"outsider","role":"VIEWER"}"""
+        }.andExpect { status { isBadRequest() } }
 
         val login = mockMvc.post("/api/v1/auth/login") {
             with(csrf())
@@ -201,6 +217,83 @@ class LocalAccountSecurityIntegrationTest {
             status { isNotFound() }
             jsonPath("$.code") { value("SAVED_MAP_NOT_FOUND") }
         }
+        mockMvc.delete("/api/v1/catalogs/{id}/saved-maps/{mapId}/members/{userId}", catalogId, adminMapId, adminId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+        }.andExpect { status { isBadRequest() } }
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/members", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","role":"VIEWER"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.role") { value("VIEWER") }
+        }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].currentUserRole") { value("VIEWER") }
+            jsonPath("$[0].visibility") { value("PRIVATE") }
+        }
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = savedMapUpdateRequest("Admin workspace", 1)
+        }.andExpect { status { isForbidden() } }
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/visibility", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"visibility":"SHARED","version":1}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.visibility") { value("SHARED") }
+            jsonPath("$.version") { value(2) }
+        }.andReturn()
+        mockMvc.delete("/api/v1/catalogs/{id}/saved-maps/{mapId}/members/{userId}", catalogId, adminMapId, analystId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+        }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].currentUserRole") { value("VIEWER") }
+            jsonPath("$[0].visibility") { value("SHARED") }
+        }
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/members", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"username":"analyst","role":"EDITOR"}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps/{mapId}/members", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+        }.andExpect { status { isForbidden() } }
+        val edited = mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}", catalogId, adminMapId) {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = savedMapUpdateRequest("Admin workspace", 2)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.currentUserRole") { value("EDITOR") }
+            jsonPath("$.updatedByName") { value("Аналитик") }
+            jsonPath("$.version") { value(3) }
+        }.andReturn()
+        mockMvc.put("/api/v1/catalogs/{id}/saved-maps/{mapId}/visibility", catalogId, adminMapId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"visibility":"PRIVATE","version":${json(edited.response.contentAsString)["version"].asLong()}}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.delete("/api/v1/catalogs/{id}/saved-maps/{mapId}/members/{userId}", catalogId, adminMapId, analystId) {
+            with(reuseSession(adminSession))
+            with(csrf())
+        }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/catalogs/{id}/saved-maps", catalogId) { with(reuseSession(analystSession)) }.andExpect {
+            jsonPath("$.length()") { value(0) }
+        }
         mockMvc.post("/api/v1/catalogs/{id}/saved-maps", catalogId) {
             with(reuseSession(analystSession))
             with(csrf())
@@ -229,6 +322,12 @@ class LocalAccountSecurityIntegrationTest {
 
     private fun savedMapRequest(name: String) = """
         {"name":"$name","state":{"schemaVersion":1,"rootServiceIds":["orders-service"],"depth":1,
+        "expandedServiceIds":[],"hiddenServiceIds":[],"protocols":["REST"],"direction":"BOTH",
+        "layout":"RADIAL","viewport":{"x":0,"y":0,"zoom":1},"selectedElement":null}}
+    """.trimIndent()
+
+    private fun savedMapUpdateRequest(name: String, version: Long) = """
+        {"name":"$name","version":$version,"state":{"schemaVersion":1,"rootServiceIds":["orders-service"],"depth":1,
         "expandedServiceIds":[],"hiddenServiceIds":[],"protocols":["REST"],"direction":"BOTH",
         "layout":"RADIAL","viewport":{"x":0,"y":0,"zoom":1},"selectedElement":null}}
     """.trimIndent()

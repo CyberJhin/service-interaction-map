@@ -6,6 +6,7 @@ import com.servicegraph.catalog.access.model.CatalogRole
 import com.servicegraph.catalog.access.repository.CatalogMembershipRepository
 import com.servicegraph.catalog.repository.CatalogRepository
 import com.servicegraph.identity.model.UserRole
+import com.servicegraph.identity.model.LocalUser
 import com.servicegraph.identity.security.CurrentActorProvider
 import com.servicegraph.identity.service.LocalUserService
 import org.springframework.beans.factory.ObjectProvider
@@ -52,6 +53,12 @@ class CatalogAccessService(
     fun requireViewer(catalogId: String) = requireRole(catalogId, CatalogRole.VIEWER)
     fun requireEditor(catalogId: String) = requireRole(catalogId, CatalogRole.EDITOR)
     fun requireOwner(catalogId: String) = requireRole(catalogId, CatalogRole.OWNER)
+
+    fun roleForUser(catalogId: String, user: LocalUser): CatalogRole? {
+        catalogs.find(catalogId)
+        if (!securityEnabled || user.role == UserRole.ADMIN) return CatalogRole.OWNER
+        return repository().role(catalogId, user.id)
+    }
 
     fun grantOwner(catalogId: String) {
         if (!securityEnabled) return

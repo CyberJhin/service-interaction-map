@@ -56,6 +56,7 @@ import type {
   LayoutMode,
   RelationProtocol,
   SavedMapState,
+  SavedMapVisibility,
 } from '../types/api'
 
 const nodeTypes = { service: ServiceNode }
@@ -952,6 +953,7 @@ export function MapPage() {
   const dirty = Boolean(savedMapId && savedBaseline && (
     !savedMapStatesEqual(currentSavedState, savedBaseline)
   ))
+  const canEditOpenedMap = savedMapQuery.data?.currentUserRole !== 'VIEWER'
 
   useEffect(() => {
     if (!dirty) return
@@ -1053,7 +1055,7 @@ export function MapPage() {
     })
   }
 
-  const createSavedMap = async (name: string, description: string) => {
+  const createSavedMap = async (name: string, description: string, visibility: SavedMapVisibility) => {
     if (!root || savePending) return
     setSavePending(true)
     setSaveError('')
@@ -1062,6 +1064,7 @@ export function MapPage() {
         name,
         description: description || null,
         catalogRevisionId: revisionId,
+        visibility: saveDialogMode === 'new' ? visibility : 'PRIVATE',
         state: currentSavedState,
       })
       acceptSavedMap(created)
@@ -1100,14 +1103,14 @@ export function MapPage() {
               Сохранить как
             </button>
           )}
-          <button
+          {(!savedMapQuery.data || canEditOpenedMap) && <button
             className="primary-button primary-button--header"
             onClick={() => savedMapQuery.data ? void saveExistingMap() : setSaveDialogMode('new')}
             disabled={!graphData || savePending || Boolean(savedMapQuery.data && !dirty)}
           >
             {savePending ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
             {savedMapQuery.data ? 'Сохранить' : 'Сохранить карту'}
-          </button>
+          </button>}
           <button className="secondary-button" onClick={() => setExportOpen(true)} disabled={!graphData}>
             <Download size={17} /> Экспорт
           </button>
@@ -1228,6 +1231,7 @@ export function MapPage() {
         title={saveDialogMode === 'copy' ? 'Сохранить как новую карту' : 'Сохранить карту'}
         initialName={saveDialogMode === 'copy' ? `${savedMapQuery.data?.name ?? 'Карта'} — копия` : ''}
         initialDescription={saveDialogMode === 'copy' ? savedMapQuery.data?.description : ''}
+        allowVisibility={saveDialogMode === 'new'}
         pending={savePending}
         error={saveError}
         onClose={() => {
@@ -1236,7 +1240,7 @@ export function MapPage() {
             setSaveError('')
           }
         }}
-        onSubmit={(name, description) => void createSavedMap(name, description)}
+        onSubmit={(name, description, visibility) => void createSavedMap(name, description, visibility)}
       />
     </AppShell>
   )

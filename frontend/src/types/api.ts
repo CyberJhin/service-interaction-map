@@ -6,6 +6,8 @@ export type RelationConfidence = 'HIGH' | 'MEDIUM' | 'LOW'
 export type DiagnosticSeverity = 'INFO' | 'WARNING' | 'ERROR'
 export type LayoutMode = 'RADIAL' | 'LAYERED'
 export type UserRole = 'ADMIN' | 'USER'
+export type SavedMapVisibility = 'PRIVATE' | 'SHARED'
+export type SavedMapRole = 'VIEWER' | 'EDITOR' | 'OWNER'
 
 export interface LocalUser {
   id: string
@@ -262,6 +264,8 @@ export interface SavedMap {
   nodeCount: number
   edgeCount: number
   version: number
+  visibility: SavedMapVisibility
+  currentUserRole: SavedMapRole
   ownerId: string | null
   ownerName: string | null
   createdById: string | null
@@ -276,6 +280,7 @@ export interface CreateSavedMapRequest {
   name: string
   description?: string | null
   catalogRevisionId?: string | null
+  visibility?: SavedMapVisibility
   state: SavedMapState
 }
 
@@ -293,4 +298,13 @@ export interface SavedMapMigrationPreview {
   migratedState: SavedMapState | null
   nodeCount: number | null
   edgeCount: number | null
+}
+
+export interface SavedMapMember {
+  userId: string
+  username: string
+  displayName: string
+  role: SavedMapRole
+  createdAt: string
+  updatedAt: string
 }

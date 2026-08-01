@@ -22,7 +22,18 @@ describe('SaveMapDialog', () => {
     await user.type(screen.getByLabelText(/Описание/), '  Для анализа  ')
     await user.click(save)
 
-    expect(submit).toHaveBeenCalledWith('Платёжный контур', 'Для анализа')
+    expect(submit).toHaveBeenCalledWith('Платёжный контур', 'Для анализа', 'PRIVATE')
+  })
+
+  it('allows a new map to be shared with catalog members', async () => {
+    const user = userEvent.setup()
+    const submit = vi.fn()
+    render(<SaveMapDialog open allowVisibility title="Сохранить карту" initialName="Общая схема" onClose={vi.fn()} onSubmit={submit} />)
+
+    await user.click(screen.getByLabelText(/Общая/))
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    expect(submit).toHaveBeenCalledWith('Общая схема', '', 'SHARED')
   })
 
   it('prefills a copy and blocks closing while saving', async () => {

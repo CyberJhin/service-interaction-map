@@ -2,8 +2,12 @@ package com.servicegraph.catalog.savedmap.dto
 
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import com.servicegraph.catalog.savedmap.model.SavedMapState
+import com.servicegraph.catalog.savedmap.model.SavedMapMembership
+import com.servicegraph.catalog.savedmap.model.SavedMapRole
+import com.servicegraph.catalog.savedmap.model.SavedMapVisibility
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.time.Instant
 
@@ -14,6 +18,7 @@ data class CreateSavedMapRequest(
     @field:Size(max = 1000)
     val description: String? = null,
     val catalogRevisionId: String? = null,
+    val visibility: SavedMapVisibility = SavedMapVisibility.PRIVATE,
     @field:Valid
     val state: SavedMapState,
 )
@@ -63,6 +68,8 @@ data class SavedMapResponse(
     val nodeCount: Int,
     val edgeCount: Int,
     val version: Long,
+    val visibility: SavedMapVisibility,
+    val currentUserRole: SavedMapRole,
     val ownerId: String?,
     val ownerName: String?,
     val createdById: String?,
@@ -83,6 +90,8 @@ fun SavedMap.toResponse() = SavedMapResponse(
     nodeCount = nodeCount,
     edgeCount = edgeCount,
     version = version,
+    visibility = visibility,
+    currentUserRole = requireNotNull(currentUserRole),
     ownerId = ownerId,
     ownerName = ownerName,
     createdById = createdById,
@@ -91,4 +100,27 @@ fun SavedMap.toResponse() = SavedMapResponse(
     updatedByName = updatedByName,
     createdAt = createdAt,
     updatedAt = updatedAt,
+)
+
+data class SavedMapMemberResponse(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val role: SavedMapRole,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+data class SetSavedMapMemberRequest(
+    @field:NotBlank val username: String,
+    val role: SavedMapRole,
+)
+
+data class SetSavedMapVisibilityRequest(
+    val visibility: SavedMapVisibility,
+    @field:Positive val version: Long,
+)
+
+fun SavedMapMembership.toResponse() = SavedMapMemberResponse(
+    userId, username, displayName, role, createdAt, updatedAt,
 )

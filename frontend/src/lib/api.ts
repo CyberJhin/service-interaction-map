@@ -14,6 +14,9 @@ import type {
   SavedMapMigrationPreview,
   CreateSavedMapRequest,
   UpdateSavedMapRequest,
+  SavedMapMember,
+  SavedMapRole,
+  SavedMapVisibility,
   ServiceRelation,
   ServiceDetails,
   ServiceSource,
@@ -208,6 +211,22 @@ export const api = {
 
   deleteSavedMap: (catalogId: string, savedMapId: string) =>
     request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, { method: 'DELETE' }),
+
+  savedMapMembers: (catalogId: string, savedMapId: string) =>
+    request<SavedMapMember[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`),
+
+  setSavedMapMember: (catalogId: string, savedMapId: string, body: { username: string; role: SavedMapRole }) =>
+    request<SavedMapMember>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  removeSavedMapMember: (catalogId: string, savedMapId: string, userId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  setSavedMapVisibility: (catalogId: string, savedMapId: string, visibility: SavedMapVisibility, version: number) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/visibility`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visibility, version }),
+    }),
 
   previewSavedMapMigration: (catalogId: string, savedMapId: string, targetRevisionId?: string) =>
     request<SavedMapMigrationPreview>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-preview`, {

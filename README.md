@@ -19,7 +19,8 @@ backend image, an nginx frontend with API proxy and security headers,
 configurable CORS, JSON logging, health checks, and persistent catalog storage.
 PostgreSQL-backed local accounts provide session authentication,
 administrator-managed users, private saved-map workspaces, and catalog-scoped
-VIEWER, EDITOR and OWNER permissions.
+VIEWER, EDITOR and OWNER permissions. Saved maps can remain private or be shared
+with every catalog participant, with optional per-user map roles.
 
 ## Run tests
 
@@ -117,6 +118,13 @@ also upload revisions and edit catalog configuration, and OWNER can additionally
 manage members and delete the catalog. Global administrators can access and
 manage every catalog. Existing catalogs and unowned maps are assigned to the
 first administrator during upgrade.
+
+Saved maps have independent access rules. `PRIVATE` maps are visible only to
+their owners and explicitly invited users. `SHARED` maps are visible to every
+participant of the catalog as VIEWER; an explicit map membership may promote a
+user to EDITOR or OWNER. EDITOR can update map state and metadata, OWNER can also
+change visibility, grant access and delete the map. Copying any accessible map
+always creates a new private map owned by the current user.
 
 Authentication uses a server-side session and CSRF protection. For an HTTPS
 deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The

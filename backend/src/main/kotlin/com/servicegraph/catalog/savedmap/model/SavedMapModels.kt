@@ -1,5 +1,6 @@
 package com.servicegraph.catalog.savedmap.model
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.servicegraph.catalog.graph.model.GraphDirection
 import com.servicegraph.catalog.graph.model.RelationProtocol
 import java.time.Instant
@@ -8,6 +9,28 @@ enum class SavedMapLayout {
     RADIAL,
     LAYERED,
 }
+
+enum class SavedMapVisibility {
+    PRIVATE,
+    SHARED,
+}
+
+enum class SavedMapRole(val level: Int) {
+    VIEWER(1),
+    EDITOR(2),
+    OWNER(3),
+}
+
+data class SavedMapMembership(
+    val savedMapId: String,
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val role: SavedMapRole,
+    val grantedById: String?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
 
 data class SavedMapViewport(
     val x: Double,
@@ -47,6 +70,7 @@ data class SavedMap(
     val nodeCount: Int,
     val edgeCount: Int,
     val version: Long,
+    val visibility: SavedMapVisibility = SavedMapVisibility.PRIVATE,
     val ownerId: String? = null,
     val ownerName: String? = null,
     val createdById: String? = null,
@@ -55,4 +79,6 @@ data class SavedMap(
     val updatedByName: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
+    @get:JsonIgnore
+    val currentUserRole: SavedMapRole? = null,
 )

@@ -1,5 +1,6 @@
-import { LoaderCircle, Save, X } from 'lucide-react'
+import { LoaderCircle, LockKeyhole, Save, UsersRound, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { SavedMapVisibility } from '../types/api'
 
 interface SaveMapDialogProps {
   open: boolean
@@ -10,8 +11,10 @@ interface SaveMapDialogProps {
   error?: string
   hint?: string
   submitLabel?: string
+  allowVisibility?: boolean
+  initialVisibility?: SavedMapVisibility
   onClose: () => void
-  onSubmit: (name: string, description: string) => void
+  onSubmit: (name: string, description: string, visibility: SavedMapVisibility) => void
 }
 
 export function SaveMapDialog({
@@ -23,11 +26,14 @@ export function SaveMapDialog({
   error,
   hint = 'Сохранятся состав графа, фильтры, раскрытые и скрытые сервисы.',
   submitLabel = 'Сохранить',
+  allowVisibility = false,
+  initialVisibility = 'PRIVATE',
   onClose,
   onSubmit,
 }: SaveMapDialogProps) {
   const [name, setName] = useState(initialName)
   const [description, setDescription] = useState(initialDescription ?? '')
+  const [visibility, setVisibility] = useState<SavedMapVisibility>(initialVisibility)
   const dialogRef = useRef<HTMLFormElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const submitButtonRef = useRef<HTMLButtonElement>(null)
@@ -43,7 +49,8 @@ export function SaveMapDialog({
     if (!open) return
     setName(initialName)
     setDescription(initialDescription ?? '')
-  }, [initialDescription, initialName, open])
+    setVisibility(initialVisibility)
+  }, [initialDescription, initialName, initialVisibility, open])
 
   useEffect(() => {
     if (!open) return
@@ -78,7 +85,7 @@ export function SaveMapDialog({
         onKeyDown={handleDialogKeyDown}
         onSubmit={(event) => {
         event.preventDefault()
-        if (name.trim() && !pending) onSubmit(name.trim(), description.trim())
+        if (name.trim() && !pending) onSubmit(name.trim(), description.trim(), visibility)
         }}
       >
         <div className="dialog-title-row">
@@ -108,6 +115,17 @@ export function SaveMapDialog({
           Название
           <input autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Например, схема оформления заказа" />
         </label>
+        {allowVisibility && <fieldset className="visibility-selector">
+          <legend>Кто увидит карту</legend>
+          <label className={visibility === 'PRIVATE' ? 'is-selected' : ''}>
+            <input type="radio" name="visibility" value="PRIVATE" checked={visibility === 'PRIVATE'} onChange={() => setVisibility('PRIVATE')} />
+            <LockKeyhole size={18} /><span><strong>Личная</strong><small>Только вы и приглашённые пользователи</small></span>
+          </label>
+          <label className={visibility === 'SHARED' ? 'is-selected' : ''}>
+            <input type="radio" name="visibility" value="SHARED" checked={visibility === 'SHARED'} onChange={() => setVisibility('SHARED')} />
+            <UsersRound size={18} /><span><strong>Общая</strong><small>Все участники каталога смогут смотреть</small></span>
+          </label>
+        </fieldset>}
         <label className="field-label">
           Описание <span>необязательно</span>
           <textarea maxLength={1000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Для чего нужна эта карта и что на ней показано" />

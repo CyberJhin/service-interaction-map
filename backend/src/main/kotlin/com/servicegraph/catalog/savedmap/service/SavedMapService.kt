@@ -11,10 +11,14 @@ import com.servicegraph.catalog.savedmap.exception.SavedMapStateTooLargeExceptio
 import com.servicegraph.catalog.savedmap.model.SavedMap
 import com.servicegraph.catalog.savedmap.model.SavedMapState
 import com.servicegraph.catalog.savedmap.model.SavedMapViewport
+import com.servicegraph.catalog.savedmap.model.SavedMapVisibility
+import com.servicegraph.catalog.savedmap.model.SavedMapRole
+import com.servicegraph.catalog.savedmap.model.SavedMapMembership
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.catalog.service.CatalogService
 import com.servicegraph.identity.security.CurrentActorProvider
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
@@ -24,10 +28,11 @@ class SavedMapService(
     private val catalogService: CatalogService,
     private val objectMapper: ObjectMapper,
     private val actors: CurrentActorProvider,
+    private val access: SavedMapAccessService,
 ) {
     fun list(catalogId: String, query: String?): List<SavedMap> {
         catalogService.get(catalogId)
-        val maps = repository.list(catalogId, actors.current().id).map { materializeRevision(withoutCamera(it)) }
+        val maps = access.visible(repository.list(catalogId, null)).map { materializeRevision(withoutCamera(it)) }
         val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty) ?: return maps
         return maps.filter {
             it.name.contains(normalizedQuery, ignoreCase = true) ||
@@ -37,9 +42,10 @@ class SavedMapService(
 
     fun get(catalogId: String, savedMapId: String): SavedMap {
         catalogService.get(catalogId)
-        return materializeRevision(withoutCamera(repository.find(catalogId, savedMapId, actors.current().id)))
+        return materializeRevision(withoutCamera(access.requireViewer(repository.find(catalogId, savedMapId, null))))
     }
 
+    @Transactional
     fun create(catalogId: String, request: CreateSavedMapRequest): SavedMap {
         val revisionId = request.catalogRevisionId ?: currentRevisionId(catalogId)
         val graph = catalogService.readyGraph(catalogId, revisionId)
@@ -48,7 +54,7 @@ class SavedMapService(
         val now = Instant.now()
         val actor = actors.current()
         val counts = snapshotCounts(catalogId, revisionId, state)
-        return repository.create(
+        val created = repository.create(
             SavedMap(
                 id = "map-${UUID.randomUUID()}",
                 catalogId = catalogId,
@@ -59,6 +65,7 @@ class SavedMapService(
                 nodeCount = counts.first,
                 edgeCount = counts.second,
                 version = 1,
+                visibility = request.visibility,
                 ownerId = actor.id,
                 ownerName = actor.displayName,
                 createdById = actor.id,
@@ -69,6 +76,7 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
+        return access.grantOwner(created)
     }
 
     fun update(
@@ -78,7 +86,7 @@ class SavedMapService(
     ): SavedMap {
         require(request.version > 0) { "Version must be positive" }
         val actor = actors.current()
-        val current = materializeRevision(repository.find(catalogId, savedMapId, actor.id))
+        val current = materializeRevision(access.requireEditor(repository.find(catalogId, savedMapId, null)))
         val revisionId = requireNotNull(current.catalogRevisionId)
         require(request.catalogRevisionId == null || request.catalogRevisionId == revisionId) {
             "A saved map revision can only be changed by creating a migration copy"
@@ -102,6 +110,7 @@ class SavedMapService(
         )
     }
 
+    @Transactional
     fun copy(
         catalogId: String,
         savedMapId: String,
@@ -109,13 +118,14 @@ class SavedMapService(
     ): SavedMap {
         catalogService.get(catalogId)
         val actor = actors.current()
-        val source = materializeRevision(withoutCamera(repository.find(catalogId, savedMapId, actor.id)))
+        val source = materializeRevision(withoutCamera(access.requireViewer(repository.find(catalogId, savedMapId, null))))
         val now = Instant.now()
-        return repository.create(
+        val created = repository.create(
             source.copy(
                 id = "map-${UUID.randomUUID()}",
                 name = request.name?.let(::normalizeName) ?: "${source.name} — копия",
                 version = 1,
+                visibility = SavedMapVisibility.PRIVATE,
                 ownerId = actor.id,
                 ownerName = actor.displayName,
                 createdById = actor.id,
@@ -126,11 +136,13 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
+        return access.grantOwner(created)
     }
 
     fun delete(catalogId: String, savedMapId: String) {
         catalogService.get(catalogId)
-        repository.delete(catalogId, savedMapId, actors.current().id)
+        access.requireOwner(repository.find(catalogId, savedMapId, null))
+        repository.delete(catalogId, savedMapId, null)
     }
 
     fun migrationPreview(
@@ -163,6 +175,7 @@ class SavedMapService(
         )
     }
 
+    @Transactional
     fun migrationCopy(
         catalogId: String,
         savedMapId: String,
@@ -175,7 +188,7 @@ class SavedMapService(
         }
         val now = Instant.now()
         val actor = actors.current()
-        return repository.create(
+        val created = repository.create(
             source.copy(
                 id = "map-${UUID.randomUUID()}",
                 catalogRevisionId = preview.targetRevisionId,
@@ -185,6 +198,7 @@ class SavedMapService(
                 nodeCount = requireNotNull(preview.nodeCount),
                 edgeCount = requireNotNull(preview.edgeCount),
                 version = 1,
+                visibility = SavedMapVisibility.PRIVATE,
                 ownerId = actor.id,
                 ownerName = actor.displayName,
                 createdById = actor.id,
@@ -195,6 +209,38 @@ class SavedMapService(
                 updatedAt = now,
             ),
         )
+        return access.grantOwner(created)
+    }
+
+    fun members(catalogId: String, savedMapId: String): List<SavedMapMembership> =
+        access.listMembers(get(catalogId, savedMapId))
+
+    fun setMember(catalogId: String, savedMapId: String, username: String, role: SavedMapRole): SavedMapMembership =
+        access.setMember(get(catalogId, savedMapId), username, role)
+
+    fun removeMember(catalogId: String, savedMapId: String, userId: String) =
+        access.removeMember(get(catalogId, savedMapId), userId)
+
+    @Transactional
+    fun setVisibility(
+        catalogId: String,
+        savedMapId: String,
+        visibility: SavedMapVisibility,
+        version: Long,
+    ): SavedMap {
+        require(version > 0) { "Version must be positive" }
+        val actor = actors.current()
+        val current = access.requireOwner(repository.find(catalogId, savedMapId, null))
+        val updated = repository.update(
+            current.copy(
+                visibility = visibility,
+                updatedById = actor.id,
+                updatedByName = actor.displayName,
+                updatedAt = Instant.now(),
+            ),
+            version,
+        )
+        return materializeRevision(withoutCamera(updated.copy(currentUserRole = SavedMapRole.OWNER)))
     }
 
     private fun normalizeAndValidate(state: SavedMapState, graph: ServiceGraph): SavedMapState {
