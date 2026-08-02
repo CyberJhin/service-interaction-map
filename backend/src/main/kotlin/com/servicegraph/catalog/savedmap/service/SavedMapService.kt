@@ -208,7 +208,7 @@ class SavedMapService(
                 id = "map-${UUID.randomUUID()}",
                 catalogRevisionId = preview.targetRevisionId,
                 name = request.name?.let(::normalizeName)
-                    ?: "${source.name} — ревизия ${revisionNumber(catalogId, preview.targetRevisionId)}",
+                    ?: "${source.name} — версия каталога ${revisionNumber(catalogId, preview.targetRevisionId)}",
                 state = preview.migratedState,
                 nodeCount = requireNotNull(preview.nodeCount),
                 edgeCount = requireNotNull(preview.edgeCount),
@@ -225,7 +225,7 @@ class SavedMapService(
             ),
         )
         val owned = access.grantOwner(created)
-        collaboration.recordVersion(owned, SavedMapChangeType.CREATED, "Создана копия на новой ревизии")
+        collaboration.recordVersion(owned, SavedMapChangeType.CREATED, "Создана копия для новой версии каталога")
         return owned
     }
 

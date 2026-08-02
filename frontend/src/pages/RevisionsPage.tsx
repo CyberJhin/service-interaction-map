@@ -49,31 +49,31 @@ export function RevisionsPage() {
   }, [comparison.data])
 
   return (
-    <AppShell catalogId={catalogId} title="Ревизии каталога">
+    <AppShell catalogId={catalogId} title="Версии каталога">
       <section className="revision-layout">
         {canEdit && <div className="content-card revision-upload-card">
           <div>
             <p className="eyebrow">Обновление каталога</p>
-            <h2>Загрузить новую ревизию</h2>
-            <p className="muted">Текущая схема останется доступной. Новая станет активной только после успешной проверки ZIP.</p>
+            <h2>Загрузить новую версию</h2>
+            <p className="muted">Текущая версия останется доступной. Новая станет активной только после успешной проверки ZIP.</p>
           </div>
           <input ref={inputRef} type="file" accept=".zip,application/zip" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
           {file && <div className="selected-revision-file"><FileArchive size={18} /><span>{file.name}</span></div>}
           {upload.error && <div className="error-banner" role="alert">{upload.error instanceof ApiError ? upload.error.message : upload.error.message}</div>}
           <button className="primary-button" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>
-            <UploadCloud size={18} /> {upload.isPending ? 'Проверяем и создаём ревизию…' : 'Создать ревизию'}
+            <UploadCloud size={18} /> {upload.isPending ? 'Проверяем и создаём версию…' : 'Создать версию'}
           </button>
         </div>}
 
         <div className="content-card revision-history-card">
-          <div className="content-toolbar"><div><h2>История</h2><p className="muted">Неизменяемые снимки загруженных конфигураций.</p></div></div>
-          {revisions.isPending && <div className="empty-state">Загружаем ревизии…</div>}
+          <div className="content-toolbar"><div><h2>История версий</h2><p className="muted">Каждая версия — неизменяемый снимок загруженных конфигураций.</p></div></div>
+          {revisions.isPending && <div className="empty-state">Загружаем версии…</div>}
           {revisions.isError && <div className="error-banner" role="alert">{revisions.error.message}</div>}
           <div className="revision-list">
             {ordered.map((revision) => (
               <article className={`revision-card ${revision.active ? 'is-active' : ''}`} key={revision.id}>
-                <div className="revision-card__number">R{revision.number}</div>
-                <div><h3>Ревизия {revision.number} {revision.active && <span className="revision-badge"><CheckCircle2 size={14} /> активная</span>}</h3>
+                <div className="revision-card__number">v{revision.number}</div>
+                <div><h3>Версия {revision.number} {revision.active && <span className="revision-badge"><CheckCircle2 size={14} /> текущая</span>}</h3>
                   <p>{new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(revision.createdAt))}</p>
                   <small>SHA-256 · {revision.sourceHash.slice(0, 12)}</small>
                 </div>
@@ -86,7 +86,7 @@ export function RevisionsPage() {
 
       {comparison.data && (
         <section className="content-card revision-comparison">
-          <div className="content-toolbar"><div><p className="eyebrow">Последнее изменение</p><h2>R{comparison.data.fromRevision.number} <ArrowRight size={18} /> R{comparison.data.toRevision.number}</h2></div>
+          <div className="content-toolbar"><div><p className="eyebrow">Последнее обновление</p><h2>v{comparison.data.fromRevision.number} <ArrowRight size={18} /> v{comparison.data.toRevision.number}</h2></div>
             <span className="comparison-summary"><GitCompareArrows size={18} /> {totals?.services} сервисов · {totals?.relations} связей</span></div>
           <div className="comparison-columns">
             <ChangeColumn title="Сервисы" changes={comparison.data.services} />

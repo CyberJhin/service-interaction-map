@@ -32,7 +32,7 @@ export function CatalogsPage() {
         {catalogs.data?.map((catalog) => <article className="catalog-card" key={catalog.catalogId}>
           <div className="catalog-card__top"><span className="catalog-card__icon"><FolderGit2 size={22} /></span><span className={`catalog-role catalog-role--${catalog.role.toLowerCase()}`}>{roleLabels[catalog.role]}</span></div>
           <div><h2>{catalog.name || 'Каталог без названия'}</h2><small>{catalog.catalogId}</small></div>
-          <dl><div><dt>Сервисы</dt><dd>{catalog.summary?.services ?? '—'}</dd></div><div><dt>Связи</dt><dd>{catalog.summary?.relations ?? '—'}</dd></div><div><dt>Ревизия</dt><dd>v{catalog.currentRevisionNumber}</dd></div></dl>
+          <dl><div><dt>Сервисы</dt><dd>{catalog.summary?.services ?? '—'}</dd></div><div><dt>Связи</dt><dd>{catalog.summary?.relations ?? '—'}</dd></div><div><dt>Версия</dt><dd>v{catalog.currentRevisionNumber}</dd></div></dl>
           <div className="catalog-card__footer"><span>Обновлён {new Date(catalog.updatedAt).toLocaleDateString('ru-RU')}</span><Link className="primary-button primary-button--compact" to={`/catalogs/${catalog.catalogId}/map`}>Открыть</Link></div>
         </article>)}
       </div>

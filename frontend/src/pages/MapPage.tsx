@@ -1120,7 +1120,7 @@ export function MapPage() {
             ? 'Есть несохранённые изменения'
             : `Сохранено ${formatSavedTime(savedMapQuery.data.updatedAt)} · ${savedMapQuery.data.name}`}
           {openedRevision && <span className={`map-revision-context ${openedRevision.active ? '' : 'is-outdated'}`}>
-            R{openedRevision.number}{!openedRevision.active && currentRevision ? ` · доступна R${currentRevision.number}` : ''}
+            Версия каталога v{openedRevision.number}{!openedRevision.active && currentRevision ? ` · доступна v${currentRevision.number}` : ''}
           </span>}
         </span>
       ) : undefined}

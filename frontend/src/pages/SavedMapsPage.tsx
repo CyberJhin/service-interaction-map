@@ -189,11 +189,11 @@ export function SavedMapsPage() {
             <button className="icon-button action-dialog__close" onClick={() => setMigratingMap(undefined)} aria-label="Закрыть"><X size={18} /></button>
             <p className="eyebrow">Перенос через копию</p>
             <h2 id="migration-title">Обновить «{migratingMap.name}»</h2>
-            <p className="muted">Исходная карта останется на своей ревизии. Будет создана независимая копия на активной схеме.</p>
+            <p className="muted">Исходная карта останется на своей версии каталога. Будет создана независимая копия для текущей версии.</p>
             {migrationPreview.isPending && <div className="empty-state">Сопоставляем сервисы…</div>}
             {migrationPreview.isError && <div className="error-banner" role="alert">{migrationPreview.error.message}</div>}
             {migrationPreview.data && <div className="migration-report">
-              <div><span>Ревизия</span><strong>{revisionLabel(revisions.data, migrationPreview.data.sourceRevisionId)} <ArrowRight size={15} /> {revisionLabel(revisions.data, migrationPreview.data.targetRevisionId)}</strong></div>
+              <div><span>Версия каталога</span><strong>{revisionLabel(revisions.data, migrationPreview.data.sourceRevisionId)} <ArrowRight size={15} /> {revisionLabel(revisions.data, migrationPreview.data.targetRevisionId)}</strong></div>
               <div><span>Сервисы после переноса</span><strong>{migrationPreview.data.nodeCount ?? '—'}</strong></div>
               <div><span>Связи после переноса</span><strong>{migrationPreview.data.edgeCount ?? '—'}</strong></div>
               {(migrationPreview.data.removedExpandedServiceIds.length + migrationPreview.data.removedHiddenServiceIds.length > 0) &&
@@ -203,7 +203,7 @@ export function SavedMapsPage() {
             <div className="action-dialog__actions">
               <button className="secondary-button" onClick={() => setMigratingMap(undefined)}>Отмена</button>
               <button className="primary-button" disabled={!migrationPreview.data?.canMigrate || migrate.isPending} onClick={() => migrate.mutate(migratingMap)}>
-                {migrate.isPending ? 'Создаём копию…' : 'Создать копию на новой ревизии'}
+                {migrate.isPending ? 'Создаём копию…' : 'Создать копию для новой версии'}
               </button>
             </div>
           </section>
@@ -237,7 +237,7 @@ function SavedMapCard({ map, catalogId, pending, revisionNumber, outdated, onMig
       </div>
       <div className="saved-map-card__body">
         <div>
-          <div className="saved-map-badges"><span className={`saved-map-revision ${outdated ? 'is-outdated' : ''}`}><History size={14} /> R{revisionNumber ?? '?' }{outdated ? ' · есть новая' : ''}</span>
+          <div className="saved-map-badges"><span className={`saved-map-revision ${outdated ? 'is-outdated' : ''}`}><History size={14} /> Версия v{revisionNumber ?? '?' }{outdated ? ' · есть новая' : ''}</span>
             <span className={`saved-map-visibility saved-map-visibility--${map.visibility.toLowerCase()}`}>{map.visibility === 'SHARED' ? <UsersRound size={13} /> : <LockKeyhole size={13} />}{map.visibility === 'SHARED' ? 'Общая' : 'Личная'} · {mapRoleLabel(map.currentUserRole)}</span>
           </div>
           <h3 title={map.name}>{map.name}</h3>
@@ -268,5 +268,5 @@ function mapRoleLabel(role: SavedMap['currentUserRole']) {
 }
 
 function revisionLabel(revisions: Awaited<ReturnType<typeof api.revisions>> | undefined, id: string) {
-  return `R${revisions?.find((revision) => revision.id === id)?.number ?? '?'}`
+  return `v${revisions?.find((revision) => revision.id === id)?.number ?? '?'}`
 }

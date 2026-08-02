@@ -59,7 +59,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
     { to: `/catalogs/${catalogId}/map`, label: 'Карта', icon: Map },
     { to: `/catalogs/${catalogId}/services`, label: 'Сервисы', icon: Boxes },
     { to: `/catalogs/${catalogId}/saved-maps`, label: 'Сохранённые карты', icon: PanelsTopLeft },
-    { to: `/catalogs/${catalogId}/revisions`, label: 'Ревизии', icon: History },
+    { to: `/catalogs/${catalogId}/revisions`, label: 'Версии каталога', icon: History },
     ...(status?.role === 'OWNER' && session?.user?.id !== 'local-development'
       ? [{ to: `/catalogs/${catalogId}/access`, label: 'Доступ', icon: KeyRound }]
       : []),
