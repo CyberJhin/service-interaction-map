@@ -3,7 +3,7 @@ package com.servicegraph.openapi.model
 import com.fasterxml.jackson.databind.JsonNode
 import java.time.Instant
 
-enum class OpenApiSourceKind { COMMON_GATEWAY, INDIVIDUAL_HOST }
+enum class OpenApiSourceKind { COMMON_GATEWAY, INDIVIDUAL_HOST, CUSTOM }
 enum class OpenApiRoutingGroup { PREFIX, DEFAULT }
 
 data class OpenApiSource(

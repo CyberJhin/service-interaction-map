@@ -10,7 +10,7 @@ export type SavedMapVisibility = 'PRIVATE' | 'SHARED'
 export type SavedMapRole = 'VIEWER' | 'EDITOR' | 'OWNER'
 export type SavedMapChangeType = 'CREATED' | 'UPDATED' | 'VISIBILITY_CHANGED' | 'RESTORED' | 'IMPORTED'
 export type SavedMapAuditAction = 'CREATED' | 'UPDATED' | 'RESTORED' | 'VISIBILITY_CHANGED' | 'MEMBER_GRANTED' | 'MEMBER_ROLE_CHANGED' | 'MEMBER_REMOVED' | 'DELETED'
-export type OpenApiSourceKind = 'COMMON_GATEWAY' | 'INDIVIDUAL_HOST'
+export type OpenApiSourceKind = 'COMMON_GATEWAY' | 'INDIVIDUAL_HOST' | 'CUSTOM'
 export type OpenApiRoutingGroup = 'PREFIX' | 'DEFAULT'
 
 export interface OpenApiSource {

@@ -79,10 +79,10 @@ export function OpenApiSourcesPage() {
       </section>
 
       <section className="content-card openapi-sources-card">
-        <header className="openapi-card-heading"><div><p className="eyebrow">URL-шаблоны</p><h2>Источники</h2></div><button className="secondary-button secondary-button--compact" onClick={() => setDraft(addSource(draft))}><Plus size={15} />Добавить</button></header>
+        <header className="openapi-card-heading"><div><p className="eyebrow">URL-шаблоны · {draft.sources.length}</p><h2>Источники</h2><small>Список не ограничен двумя типовыми URL: добавляйте дополнительные варианты по необходимости. Новый вариант автоматически включается в обе fallback-цепочки.</small></div><button className="secondary-button secondary-button--compact" onClick={() => setDraft(addSource(draft))}><Plus size={15} />Добавить URL-вариант</button></header>
         <div className="openapi-source-list">{draft.sources.map((source) => <article className="openapi-source-row" key={source.id}>
           <div className="openapi-source-row__head"><label className="compact-toggle"><input type="checkbox" checked={source.enabled} onChange={(event) => setDraft(updateSource(draft, source.id, { enabled: event.target.checked }))} /><span>{source.enabled ? 'Включён' : 'Отключён'}</span></label><button className="icon-button" title="Удалить источник" disabled={draft.sources.length === 1} onClick={() => setDraft(removeSource(draft, source.id))}><Trash2 size={16} /></button></div>
-          <div className="openapi-source-fields"><label>Название<input value={source.displayName} onChange={(event) => setDraft(updateSource(draft, source.id, { displayName: event.target.value }))} /></label><label>Тип<select value={source.kind} onChange={(event) => setDraft(updateSource(draft, source.id, { kind: event.target.value as OpenApiSource['kind'] }))}><option value="COMMON_GATEWAY">Общий gateway</option><option value="INDIVIDUAL_HOST">Индивидуальный host</option></select></label><label className="openapi-wide-field">URL-шаблон<input value={source.urlTemplate} onChange={(event) => setDraft(updateSource(draft, source.id, { urlTemplate: event.target.value }))} /><small>Обязательный маркер: {'{serviceId}'}</small></label></div>
+          <div className="openapi-source-fields"><label>Название<input value={source.displayName} onChange={(event) => setDraft(updateSource(draft, source.id, { displayName: event.target.value }))} /></label><label>Тип<select value={source.kind} onChange={(event) => setDraft(updateSource(draft, source.id, { kind: event.target.value as OpenApiSource['kind'] }))}><option value="COMMON_GATEWAY">Общий gateway</option><option value="INDIVIDUAL_HOST">Индивидуальный host</option><option value="CUSTOM">Дополнительный URL</option></select></label><label className="openapi-wide-field">URL-шаблон<input value={source.urlTemplate} onChange={(event) => setDraft(updateSource(draft, source.id, { urlTemplate: event.target.value }))} /><small>Обязательный маркер: {'{serviceId}'}. Можно создать несколько дополнительных вариантов.</small></label></div>
         </article>)}</div>
       </section>
 
@@ -120,7 +120,7 @@ function updateSource(draft: OpenApiProfileDraft, id: string, patch: Partial<Ope
 
 function addSource(draft: OpenApiProfileDraft): OpenApiProfileDraft {
   const id = `source-${Date.now().toString(36)}`
-  const source: OpenApiSource = { id, displayName: 'Новый источник', kind: 'COMMON_GATEWAY', urlTemplate: 'https://api.dev.company.local/{serviceId}/v3/api-docs', enabled: true }
+  const source: OpenApiSource = { id, displayName: `Дополнительный URL ${draft.sources.length + 1}`, kind: 'CUSTOM', urlTemplate: 'https://api.dev.company.local/{serviceId}/v3/api-docs', enabled: true }
   return { ...draft, sources: [...draft.sources, source], routing: [...draft.routing, { group: 'PREFIX', sourceId: id, priority: nextPriority(draft, 'PREFIX') }, { group: 'DEFAULT', sourceId: id, priority: nextPriority(draft, 'DEFAULT') }] }
 }
 

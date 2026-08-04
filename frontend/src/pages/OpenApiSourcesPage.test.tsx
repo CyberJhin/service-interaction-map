@@ -55,4 +55,25 @@ describe('OpenApiSourcesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить правила' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ prefixMatch: 'core-' })))
   })
+
+  it('adds multiple custom URL variants to both fallback chains', async () => {
+    vi.spyOn(api, 'openApiProfile').mockResolvedValue(profile)
+    vi.spyOn(api, 'previewOpenApiProfile').mockResolvedValue({ serviceId: 'order-service', matchedRule: 'DEFAULT', prefixMatch: 'ch-', urls: [] })
+    const update = vi.spyOn(api, 'updateOpenApiProfile').mockImplementation(async (_version, draft) => ({ ...profile, ...draft, version: 2 }))
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><OpenApiSourcesPage /></MemoryRouter></QueryClientProvider>)
+
+    expect(await screen.findByText('URL-шаблоны · 2')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Добавить URL-вариант' }))
+    await user.click(screen.getByRole('button', { name: 'Добавить URL-вариант' }))
+    expect(screen.getByText('URL-шаблоны · 4')).toBeVisible()
+    expect(screen.getAllByRole('option', { name: 'Дополнительный URL' })).toHaveLength(4)
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить правила' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    const saved = update.mock.calls[0][1]
+    expect(saved.sources.filter((source) => source.kind === 'CUSTOM')).toHaveLength(2)
+    expect(saved.routing.filter((rule) => rule.group === 'PREFIX')).toHaveLength(4)
+    expect(saved.routing.filter((rule) => rule.group === 'DEFAULT')).toHaveLength(4)
+  })
 })

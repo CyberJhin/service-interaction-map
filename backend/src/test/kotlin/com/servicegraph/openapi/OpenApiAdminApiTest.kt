@@ -63,6 +63,14 @@ class OpenApiAdminApiTest {
                 putArray("allowedHosts").add("api.dev.company.local").add("*.dev.company.local")
                 (withArray("sources")[0] as com.fasterxml.jackson.databind.node.ObjectNode)
                     .put("urlTemplate", "https://api.dev.company.local/{serviceId}/v3/api-docs")
+                withArray("sources").addObject()
+                    .put("id", "custom-docs")
+                    .put("displayName", "Дополнительный URL")
+                    .put("kind", "CUSTOM")
+                    .put("urlTemplate", "https://api.dev.company.local/docs/{serviceId}/openapi.json")
+                    .put("enabled", true)
+                withArray("routing").addObject().put("group", "PREFIX").put("sourceId", "custom-docs").put("priority", 3)
+                withArray("routing").addObject().put("group", "DEFAULT").put("sourceId", "custom-docs").put("priority", 3)
             })
         }
         mockMvc.put("/api/v1/admin/openapi/profile") {
@@ -72,6 +80,16 @@ class OpenApiAdminApiTest {
             status { isOk() }
             jsonPath("$.version") { value(2) }
             jsonPath("$.prefixMatch") { value("core-") }
+            jsonPath("$.sources[2].kind") { value("CUSTOM") }
+        }
+
+        mockMvc.post("/api/v1/admin/openapi/preview") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"serviceId":"billing-service"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.urls[2].sourceId") { value("custom-docs") }
+            jsonPath("$.urls[2].url") { value("https://api.dev.company.local/docs/billing-service/openapi.json") }
         }
 
         mockMvc.put("/api/v1/admin/openapi/profile") {
