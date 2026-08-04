@@ -34,21 +34,26 @@
 | Тестирование | JUnit 5, Testcontainers, Vitest, Testing Library, Playwright |
 | Запуск | Docker Compose или локальный режим разработки |
 
-## Быстрый запуск через Docker
+## Варианты запуска
 
-Это основной и самый простой способ запуска.
+Проект содержит готовые PowerShell-сценарии для трёх вариантов. Они проверяют
+зависимости, автоматически создают `.env` из `.env.example`, устанавливают
+необходимые переменные окружения и запускают выбранные компоненты.
 
-### Требования
+| Вариант | PostgreSQL | Backend | Frontend | Что установить |
+|---|---|---|---|---|
+| Всё в Docker | Docker | Docker | Docker | Docker Compose |
+| Frontend локально | Docker | Docker | Локально | Docker Compose, Node.js 24+ |
+| Frontend и backend локально | Docker | Локально | Локально | Docker Compose, JDK 21, Node.js 24+ |
 
-- Git;
-- Docker Engine 24+ или Docker Desktop;
-- Docker Compose v2 (`docker compose version`);
-- не менее 4 ГБ доступной оперативной памяти на время сборки;
-- около 3 ГБ свободного места для образов, базы данных и загружаемых архивов.
+Для всех вариантов нужны Git и PowerShell. На Windows подходит встроенный
+Windows PowerShell 5.1+, на Linux/macOS — PowerShell 7 (`pwsh`). Docker Desktop
+на Windows должен работать в режиме **Linux containers**.
 
-На Windows Docker Desktop должен работать в режиме **Linux containers**.
+Рекомендуется не менее 4 ГБ доступной оперативной памяти на время первой сборки
+и около 3 ГБ свободного места.
 
-### 1. Клонирование
+### 1. Клонирование проекта
 
 ```shell
 git clone <URL-вашего-репозитория>
@@ -57,7 +62,8 @@ cd service-graph
 
 ### 2. Настройка окружения
 
-Скопируйте пример настроек:
+Этот шаг необязателен: любой стартовый скрипт сам создаст `.env`, если файла
+ещё нет. Чтобы заранее изменить пароль или порты, скопируйте пример вручную:
 
 ```powershell
 Copy-Item .env.example .env
@@ -73,38 +79,102 @@ cp .env.example .env
 развёртыванием в общей сети обязательно задайте длинный случайный
 `POSTGRES_PASSWORD`.
 
-### 3. Сборка и запуск
+### Вариант 1 — всё в Docker
 
-```shell
-docker compose up --detach --build
+Требуются только Docker Engine/Docker Desktop и Docker Compose v2:
+
+```powershell
+.\scripts\start-all-docker.ps1
 ```
 
-После запуска доступны:
+Скрипт собирает и запускает PostgreSQL, backend и frontend. После запуска:
 
 - интерфейс: <http://localhost:8088>;
 - Swagger UI: <http://localhost:8080/swagger-ui.html>;
 - OpenAPI backend: <http://localhost:8080/api-docs>;
 - проверка готовности: <http://localhost:8080/actuator/health/readiness>.
 
-Проверить состояние контейнеров:
+Повторный запуск без пересборки образов:
 
-```shell
-docker compose ps
+```powershell
+.\scripts\start-all-docker.ps1 -NoBuild
 ```
 
-При первом открытии приложение перенаправит на `/setup`. Создайте первого
-локального администратора — стандартного логина и пароля в проекте нет. После
-первичной настройки новые аккаунты создаются администратором на странице
+### Вариант 2 — frontend локально, backend и БД в Docker
+
+Требуются Docker Compose и Node.js 24+:
+
+```powershell
+.\scripts\start-local-frontend.ps1
+```
+
+Скрипт запускает PostgreSQL и backend в Docker, при необходимости выполняет
+`npm ci`, затем запускает Vite в текущем терминале.
+
+- интерфейс: <http://localhost:5173>;
+- backend: <http://localhost:8080>;
+- остановка frontend: `Ctrl+C`;
+- Docker-контейнеры после `Ctrl+C` остаются запущенными.
+
+### Вариант 3 — frontend и backend локально, БД в Docker
+
+Требуются Docker Compose, JDK 21 и Node.js 24+:
+
+```powershell
+.\scripts\start-local-app.ps1
+```
+
+Скрипт:
+
+1. публикует PostgreSQL на `localhost:5432`;
+2. создаёт отдельную development-базу `service_map_local`;
+3. останавливает Docker-версии backend/frontend, если они были запущены;
+4. устанавливает production-переменные backend;
+5. запускает Spring Boot через Gradle;
+6. ожидает готовность backend и запускает Vite.
+
+Вручную устанавливать `$env:SPRING_PROFILES_ACTIVE`, `DATABASE_URL` и остальные
+переменные не требуется.
+
+- интерфейс: <http://localhost:5173>;
+- backend: <http://localhost:8080>;
+- логи локального backend: `build/local-run/`;
+- локальные ZIP/OpenAPI-файлы: `storage/local/`;
+- при `Ctrl+C` локальные frontend и backend останавливаются, PostgreSQL остаётся
+  запущенным.
+
+Отдельная БД и директория хранения не смешивают файловые ссылки локального
+backend с файлами из Docker volume. Поэтому данные третьего варианта отделены
+от каталогов, созданных полностью Docker-версией.
+
+### Остановка Docker-компонентов
+
+Для любого варианта:
+
+```powershell
+.\scripts\stop.ps1
+```
+
+Скрипт вызывает `docker compose down`, но не удаляет данные. Не используйте
+`docker compose down --volumes`, если не хотите безвозвратно удалить базу и
+файловое хранилище.
+
+Если Windows запрещает выполнение `.ps1`, используйте:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-all-docker.ps1
+```
+
+На Linux/macOS замените начало команды на `pwsh -File`, например:
+
+```shell
+pwsh -File ./scripts/start-local-frontend.ps1
+```
+
+При первом открытии интерфейса приложение перенаправит на `/setup`. Создайте
+первого локального администратора — стандартного логина и пароля в проекте нет.
+После настройки новые аккаунты создаются администратором на странице
 **Пользователи**.
-
-### Остановка
-
-```shell
-docker compose down
-```
-
-Команда сохраняет базу данных и загруженные файлы. Не добавляйте `--volumes`,
-если не хотите безвозвратно удалить данные приложения.
 
 ## Первый тестовый каталог
 
@@ -195,19 +265,21 @@ https://api.dev.company.local/{serviceId}/v3/api-docs
 | Переменная | Назначение | Значение по умолчанию |
 |---|---|---|
 | `POSTGRES_PASSWORD` | Пароль пользователя PostgreSQL | `service_map` |
+| `POSTGRES_PORT` | Порт PostgreSQL для локального backend | `5432` |
+| `POSTGRES_LOCAL_DATABASE` | Отдельная БД локального backend | `service_map_local` |
 | `SERVICE_MAP_CORS_ALLOWED_ORIGINS` | Разрешённый origin интерфейса | `http://localhost:8088` |
 | `SESSION_COOKIE_SECURE` | Передача session cookie только по HTTPS | `false` |
 
 Для HTTPS-развёртывания установите `SESSION_COOKIE_SECURE=true` и укажите
 фактический HTTPS-origin в `SERVICE_MAP_CORS_ALLOWED_ORIGINS`.
 
-## Локальная разработка
+## Ручной запуск для разработки
 
 ### Требования
 
 - JDK 21;
 - Node.js 24+ и npm;
-- запущенный Docker — только для интеграционных тестов с Testcontainers.
+- Docker требуется для PostgreSQL или интеграционных тестов с Testcontainers.
 
 ### Backend
 
@@ -223,9 +295,10 @@ Linux/macOS:
 ./gradlew :backend:bootRun
 ```
 
-В локальном профиле backend работает на <http://localhost:8080>, использует
-файловое хранилище и отключённую авторизацию. PostgreSQL требуется для
-production-профиля и Docker Compose.
+Эта команда без переменных запускает упрощённый локальный профиль: backend
+работает на <http://localhost:8080>, использует файловое хранилище и отключённую
+авторизацию. Для полного режима с PostgreSQL и пользователями используйте
+`scripts/start-local-app.ps1`.
 
 ### Frontend
 
@@ -233,7 +306,7 @@ production-профиля и Docker Compose.
 
 ```powershell
 cd frontend
-npm.cmd install
+npm.cmd ci
 npm.cmd run dev
 ```
 
@@ -241,7 +314,7 @@ Linux/macOS:
 
 ```shell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -279,6 +352,7 @@ backend/                         Kotlin/Spring Boot backend
 frontend/                        React/TypeScript frontend
 fixtures/                        тестовые ZIP-каталоги и генераторы
 scripts/                         backup/restore и служебные сценарии
+docker-compose.local-db.yml      проброс PostgreSQL для локального backend
 docs/ADR/                        архитектурные решения
 service-interaction-map-spec/    исходная спецификация продукта
 docker-compose.yml               production-подобный локальный стенд
