@@ -15,6 +15,7 @@ export interface VisualEdgeDirection {
   target: string
   relationIds: string[]
   protocols: RelationProtocol[]
+  restOperationCount: number
 }
 
 export interface VisualEdgeGroup {
@@ -86,6 +87,7 @@ function buildVisualGroup(relations: GraphEdge[]): VisualEdgeGroup {
         target: items[0].target,
         relationIds: items.map((item) => item.id).sort(),
         protocols: uniqueProtocols(items.flatMap((item) => item.protocols)),
+        restOperationCount: items.reduce((total, item) => total + item.summary.restIntegrationCount, 0),
       }))
       .sort((left, right) => (
         `${left.source}\u0000${left.target}`.localeCompare(`${right.source}\u0000${right.target}`)

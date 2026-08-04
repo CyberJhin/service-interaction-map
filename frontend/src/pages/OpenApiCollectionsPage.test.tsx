@@ -24,8 +24,8 @@ const collection: OpenApiCollection = {
 const details: OpenApiCollectionDetails = {
   collection,
   services: [
-    { serviceId: 'orders-service', status: 'SUCCESS', usedSourceId: 'gateway', documentHash: 'abc', operationCount: 4, schemaCount: 7, errorCode: null, errorDetail: null, startedAt: '2026-08-04T10:00:01Z', finishedAt: '2026-08-04T10:00:02Z', attempts: [{ sourceId: 'gateway', sourceKind: 'COMMON_GATEWAY', url: 'http://gateway/orders/v3/api-docs', status: 'SUCCESS', httpStatus: 200, durationMs: 90, errorCode: null, errorDetail: null }] },
-    { serviceId: 'billing-service', status: 'NOT_FOUND', usedSourceId: null, documentHash: null, operationCount: 0, schemaCount: 0, errorCode: 'NOT_FOUND', errorDetail: 'HTTP 404', startedAt: '2026-08-04T10:00:01Z', finishedAt: '2026-08-04T10:00:02Z', attempts: [] },
+    { serviceId: 'orders-service', status: 'SUCCESS', usedSourceId: 'gateway', usedSourceKind: 'COMMON_GATEWAY', documentHash: 'abc', operationCount: 4, schemaCount: 7, errorCode: null, errorDetail: null, startedAt: '2026-08-04T10:00:01Z', finishedAt: '2026-08-04T10:00:02Z', documentReceivedAt: '2026-08-04T10:00:02Z', attempts: [{ sourceId: 'gateway', sourceKind: 'COMMON_GATEWAY', url: 'http://gateway/orders/v3/api-docs', status: 'SUCCESS', httpStatus: 200, durationMs: 90, errorCode: null, errorDetail: null }] },
+    { serviceId: 'billing-service', status: 'NOT_FOUND', usedSourceId: null, usedSourceKind: null, documentHash: null, operationCount: 0, schemaCount: 0, errorCode: 'NOT_FOUND', errorDetail: 'HTTP 404', startedAt: '2026-08-04T10:00:01Z', finishedAt: '2026-08-04T10:00:02Z', documentReceivedAt: null, attempts: [] },
   ],
 }
 

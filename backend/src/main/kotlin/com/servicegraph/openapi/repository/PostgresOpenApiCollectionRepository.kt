@@ -14,6 +14,9 @@ import com.servicegraph.openapi.model.OpenApiSchema
 import com.servicegraph.openapi.model.OpenApiServiceResult
 import com.servicegraph.openapi.model.OpenApiServiceResultStatus
 import com.servicegraph.openapi.model.OpenApiSourceKind
+import com.servicegraph.openapi.model.OpenApiRelationMatch
+import com.servicegraph.openapi.model.OpenApiRelationMatchStatus
+import com.servicegraph.openapi.model.OpenApiOperationOverride
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.BatchPreparedStatementSetter
 import org.springframework.jdbc.core.JdbcTemplate
@@ -297,6 +300,92 @@ class PostgresOpenApiCollectionRepository(
         hash,
     )
 
+    override fun latestCompleted(catalogId: String, revisionId: String): OpenApiCollection? = jdbc.query(
+        """SELECT * FROM openapi_collection WHERE catalog_id = ? AND catalog_revision_id = ?
+            AND status IN ('COMPLETED', 'COMPLETED_WITH_ERRORS') ORDER BY collection_number DESC LIMIT 1""",
+        ::mapCollection,
+        catalogId,
+        revisionId,
+    ).firstOrNull()
+
+    override fun serviceResult(collectionId: String, serviceId: String): OpenApiServiceResult? = jdbc.query(
+        "SELECT * FROM openapi_service_result WHERE collection_id = ? AND service_id = ?",
+        ::mapServiceResult,
+        collectionId,
+        serviceId,
+    ).firstOrNull()
+
+    override fun operationsByIds(ids: Collection<String>): List<OpenApiOperation> {
+        if (ids.isEmpty()) return emptyList()
+        val placeholders = ids.joinToString(",") { "?" }
+        return jdbc.query("SELECT * FROM openapi_operation WHERE id IN ($placeholders)", ::mapOperation, *ids.toTypedArray())
+    }
+
+    @Transactional
+    override fun replaceRelationMatches(collectionId: String, matches: List<OpenApiRelationMatch>) {
+        jdbc.update("DELETE FROM openapi_relation_match WHERE collection_id = ?", collectionId)
+        matches.forEach { match ->
+            jdbc.update(
+                """INSERT INTO openapi_relation_match
+                    (id, collection_id, catalog_revision_id, relation_id, rest_detail_key, target_service_id,
+                     raw_path, normalized_path, match_status, candidate_operation_ids, selected_operation_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS text[]), ?, ?)""",
+                match.id, match.collectionId, match.catalogRevisionId, match.relationId, match.restDetailKey,
+                match.targetServiceId, match.rawPath, match.normalizedPath, match.status.name,
+                match.candidateOperationIds.joinToString(",", "{", "}"),
+                match.selectedOperationId, Timestamp.from(match.createdAt),
+            )
+        }
+    }
+
+    override fun relationMatches(collectionId: String, relationId: String): List<OpenApiRelationMatch> = jdbc.query(
+        "SELECT * FROM openapi_relation_match WHERE collection_id = ? AND relation_id = ? ORDER BY rest_detail_key",
+        ::mapRelationMatch,
+        collectionId,
+        relationId,
+    )
+
+    override fun saveOverride(override: OpenApiOperationOverride) {
+        jdbc.update(
+            """INSERT INTO openapi_operation_override
+                (catalog_revision_id, collection_id, relation_id, rest_detail_key, selected_operation_id,
+                 updated_by_id, updated_by_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (catalog_revision_id, collection_id, relation_id, rest_detail_key) DO UPDATE SET
+                    selected_operation_id = EXCLUDED.selected_operation_id, updated_by_id = EXCLUDED.updated_by_id,
+                    updated_by_name = EXCLUDED.updated_by_name, updated_at = EXCLUDED.updated_at""",
+            override.catalogRevisionId, override.collectionId, override.relationId, override.restDetailKey,
+            override.selectedOperationId, override.updatedById, override.updatedByName,
+            Timestamp.from(override.createdAt), Timestamp.from(override.updatedAt),
+        )
+    }
+
+    override fun findOverride(collectionId: String, relationId: String, restDetailKey: String): OpenApiOperationOverride? = jdbc.query(
+        """SELECT * FROM openapi_operation_override
+            WHERE collection_id = ? AND relation_id = ? AND rest_detail_key = ?""",
+        ::mapOverride,
+        collectionId,
+        relationId,
+        restDetailKey,
+    ).firstOrNull()
+
+    override fun recordAudit(
+        action: String,
+        collectionId: String?,
+        catalogId: String?,
+        actorId: String?,
+        actorName: String,
+        details: Map<String, Any?>,
+    ) {
+        jdbc.update(
+            """INSERT INTO openapi_audit_event
+                (id, action, collection_id, catalog_id, actor_id, actor_name, details, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?)""",
+            "openapi-audit-${UUID.randomUUID()}", action, collectionId, catalogId, actorId, actorName,
+            objectMapper.writeValueAsString(details), Timestamp.from(Instant.now()),
+        )
+    }
+
     private fun mapCollection(rs: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = OpenApiCollection(
         id = rs.getString("id"),
         catalogId = rs.getString("catalog_id"),
@@ -363,5 +452,32 @@ class PostgresOpenApiCollectionRepository(
         parameters = objectMapper.readTree(rs.getString("parameters")),
         requestBody = rs.getString("request_body")?.let(objectMapper::readTree),
         responses = objectMapper.readTree(rs.getString("responses")),
+    )
+
+    private fun mapRelationMatch(rs: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = OpenApiRelationMatch(
+        id = rs.getString("id"),
+        collectionId = rs.getString("collection_id"),
+        catalogRevisionId = rs.getString("catalog_revision_id"),
+        relationId = rs.getString("relation_id"),
+        restDetailKey = rs.getString("rest_detail_key"),
+        targetServiceId = rs.getString("target_service_id"),
+        rawPath = rs.getString("raw_path"),
+        normalizedPath = rs.getString("normalized_path"),
+        status = OpenApiRelationMatchStatus.valueOf(rs.getString("match_status")),
+        candidateOperationIds = (rs.getArray("candidate_operation_ids")?.array as? Array<*>)?.map { it.toString() }.orEmpty(),
+        selectedOperationId = rs.getString("selected_operation_id"),
+        createdAt = rs.getTimestamp("created_at").toInstant(),
+    )
+
+    private fun mapOverride(rs: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = OpenApiOperationOverride(
+        catalogRevisionId = rs.getString("catalog_revision_id"),
+        collectionId = rs.getString("collection_id"),
+        relationId = rs.getString("relation_id"),
+        restDetailKey = rs.getString("rest_detail_key"),
+        selectedOperationId = rs.getString("selected_operation_id"),
+        updatedById = rs.getString("updated_by_id"),
+        updatedByName = rs.getString("updated_by_name"),
+        createdAt = rs.getTimestamp("created_at").toInstant(),
+        updatedAt = rs.getTimestamp("updated_at").toInstant(),
     )
 }

@@ -26,12 +26,14 @@ describe('groupGraphEdges', () => {
         target: 'service-b',
         relationIds: ['rest'],
         protocols: ['REST'],
+        restOperationCount: 1,
       },
       {
         source: 'service-b',
         target: 'service-a',
         relationIds: ['rabbit'],
         protocols: ['RABBITMQ'],
+        restOperationCount: 0,
       },
     ])
   })
@@ -49,6 +51,7 @@ describe('groupGraphEdges', () => {
         target: 'service-b',
         relationIds: ['messages', 'rest'],
         protocols: ['REST', 'KAFKA', 'RABBITMQ'],
+        restOperationCount: 1,
       },
     ])
   })

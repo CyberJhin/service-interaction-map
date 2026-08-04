@@ -55,7 +55,7 @@ class OpenApiCollectionRunnerTest {
         val repository = InMemoryOpenApiCollectionRepository()
         val fetcher = OpenApiDocumentFetcher { uri, _ ->
             when {
-                uri.host == "ch-orders.dev.company.local" -> response(uri, 200, openApi())
+                uri.host.equals("ch-orders.dev.company.local", ignoreCase = true) -> response(uri, 200, openApi())
                 uri.host == "host1" -> response(uri, 200, """{"status":"ok"}""".toByteArray())
                 else -> response(uri, 200, openApi())
             }
@@ -65,7 +65,8 @@ class OpenApiCollectionRunnerTest {
 
         val byService = repository.serviceResults(snapshot.id).associateBy { it.serviceId }
         check(byService.getValue("CH-orders").attempts.single().sourceId == "individual-host")
-        check(byService.getValue("billing-service").attempts.map { it.status } == listOf("INVALID_DOCUMENT", "SUCCESS"))
+        val billingAttempts = byService.getValue("billing-service").attempts.map { it.status }
+        check(billingAttempts == listOf("INVALID_DOCUMENT", "SUCCESS")) { "Unexpected attempts: $billingAttempts" }
         check(repository.find(snapshot.id)?.status == OpenApiCollectionStatus.COMPLETED)
     }
 
@@ -118,6 +119,35 @@ class OpenApiCollectionRunnerTest {
         check(results.getValue("timeout-service").status == OpenApiServiceResultStatus.UNAVAILABLE)
         check(results.getValue("missing-service").status == OpenApiServiceResultStatus.NOT_FOUND)
         check(repository.find(snapshot.id)?.status == OpenApiCollectionStatus.COMPLETED_WITH_ERRORS)
+    }
+
+    @Test
+    fun `prefix service falls back from unavailable individual host to common gateway`() {
+        val repository = InMemoryOpenApiCollectionRepository()
+        val fetcher = OpenApiDocumentFetcher { uri, _ ->
+            if (uri.host.equals("ch-orders.dev.company.local", ignoreCase = true)) {
+                throw java.net.ConnectException("connection refused")
+            }
+            response(uri, 200, openApi())
+        }
+        val snapshot = collection("collection-prefix-fallback", listOf("ch-orders"), repository)
+        runner(repository, fetcher).run(snapshot.id)
+        val result = repository.serviceResults(snapshot.id).single()
+        check(result.status == OpenApiServiceResultStatus.SUCCESS)
+        check(result.attempts.map { it.sourceId } == listOf("individual-host", "individual-host", "common-gateway"))
+    }
+
+    @Test
+    fun `authorization failure uses fallback without marking successful service as auth error`() {
+        val repository = InMemoryOpenApiCollectionRepository()
+        val fetcher = OpenApiDocumentFetcher { uri, _ ->
+            if (uri.host == "host1") response(uri, 401, ByteArray(0)) else response(uri, 200, openApi())
+        }
+        val snapshot = collection("collection-auth-fallback", listOf("billing-service"), repository)
+        runner(repository, fetcher).run(snapshot.id)
+        val result = repository.serviceResults(snapshot.id).single()
+        check(result.status == OpenApiServiceResultStatus.SUCCESS)
+        check(result.attempts.map { it.httpStatus } == listOf(401, 200))
     }
 
     private fun collection(

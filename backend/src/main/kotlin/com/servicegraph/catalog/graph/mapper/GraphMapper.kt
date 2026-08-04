@@ -55,7 +55,7 @@ object GraphMapper {
         protocols = relation.protocols,
         confidence = relation.confidence,
         summary = EdgeSummaryResponse(
-            restIntegrationCount = relation.restDetails.size,
+            restIntegrationCount = relation.restDetails.sumOf { maxOf(1, it.endpointTemplates.size) },
             destinationCount = relation.messagingDetails.map { it.destination }.distinct().size,
         ),
     )

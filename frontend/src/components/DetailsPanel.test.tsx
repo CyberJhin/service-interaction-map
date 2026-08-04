@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
-import type { GraphNode, ServiceDetails } from '../types/api'
+import type { GraphEdge, OpenApiRelationContract, GraphNode, ServiceDetails, ServiceRelation } from '../types/api'
 import { DetailsPanel } from './DetailsPanel'
 
 const node: GraphNode = {
@@ -78,6 +78,38 @@ describe('DetailsPanel', () => {
     expect(onMakeRoot).toHaveBeenCalledWith('application-service')
     expect(onToggleExpansion).toHaveBeenCalledWith('application-service')
     expect(screen.queryByRole('button', { name: 'Только соседи' })).not.toBeInTheDocument()
+  })
+
+  it('shows ambiguous REST operation and renders request and response DTO after manual selection', async () => {
+    const edge: GraphEdge = { id: 'relation-rest', source: 'application-service', target: 'document-service', protocols: ['REST'], confidence: 'HIGH', summary: { restIntegrationCount: 1, destinationCount: 0 } }
+    const relation: ServiceRelation = {
+      id: edge.id, sourceServiceId: edge.source, targetServiceId: edge.target, protocols: ['REST'], confidence: 'HIGH', diagnostics: [], messagingDetails: [],
+      restDetails: [{ integrationKey: 'document-service', baseUrlRaw: 'http://document-service', confidence: 100, source: { serviceId: edge.source, relativeFilePath: 'application.yml', yamlPath: 'integration.document-service.base-url' }, endpointTemplates: [{ propertyName: 'document', rawValue: '${integration.document-service.base-url}/documents/${id}' }] }],
+    }
+    const ambiguous: OpenApiRelationContract = {
+      available: true, message: null, collectionId: 'collection-1', collectionNumber: 2, catalogRevisionId: 'revision-1', relationId: edge.id,
+      restCalls: [{ restDetailKey: 'key', targetServiceId: edge.target, rawPath: '/documents/${id}', normalizedPath: '/documents/{}', status: 'AMBIGUOUS_HTTP_METHOD', manuallyResolved: false, selectedOperation: null, candidates: [
+        { id: 'get-document', method: 'GET', path: '/documents/{id}', operationId: 'getDocument', summary: 'Получить документ', deprecated: false },
+        { id: 'delete-document', method: 'DELETE', path: '/documents/{id}', operationId: 'deleteDocument', summary: 'Удалить документ', deprecated: false },
+      ] }],
+    }
+    const resolved: OpenApiRelationContract = { ...ambiguous, restCalls: [{ ...ambiguous.restCalls[0], status: 'MANUALLY_RESOLVED', manuallyResolved: true, selectedOperation: {
+      operation: ambiguous.restCalls[0].candidates[0], description: null, parameters: [],
+      requestBodies: [{ contentType: 'application/json', schema: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } }],
+      responseBodies: [{ statusCode: '200', contentType: 'application/json', schema: { type: 'array', items: { type: 'string' } } }],
+    } }] }
+    vi.spyOn(api, 'relation').mockResolvedValue(relation)
+    vi.spyOn(api, 'relationOpenApiContract').mockResolvedValue(ambiguous)
+    const select = vi.spyOn(api, 'overrideRelationOpenApiOperation').mockResolvedValue(resolved)
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={new QueryClient()}><DetailsPanel catalogId="catalog-test" revisionId="revision-1" edges={[edge]} onClose={vi.fn()} onMakeRoot={vi.fn()} /></QueryClientProvider>)
+
+    expect(await screen.findByText('Нужен HTTP-метод')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /GET.*Получить документ/ }))
+    expect(select).toHaveBeenCalledWith('catalog-test', edge.id, 'collection-1', 'key', 'get-document', 'revision-1')
+    expect(await screen.findByText(/Request DTO/)).toBeVisible()
+    expect(screen.getByText('id *')).toBeVisible()
+    expect(screen.getByText(/HTTP 200/)).toBeVisible()
   })
 
   it('shows a stable exhausted state instead of a meaningless collapse action', async () => {

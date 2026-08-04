@@ -6,6 +6,8 @@ import com.servicegraph.openapi.model.OpenApiDocument
 import com.servicegraph.openapi.model.OpenApiOperation
 import com.servicegraph.openapi.model.OpenApiSchema
 import com.servicegraph.openapi.model.OpenApiServiceResult
+import com.servicegraph.openapi.model.OpenApiRelationMatch
+import com.servicegraph.openapi.model.OpenApiOperationOverride
 import java.time.Instant
 
 interface OpenApiCollectionRepository {
@@ -33,4 +35,19 @@ interface OpenApiCollectionRepository {
     fun saveContract(hash: String, operations: List<OpenApiOperation>, schemas: List<OpenApiSchema>)
     fun operations(hash: String): List<OpenApiOperation>
     fun schemas(hash: String): List<OpenApiSchema>
+    fun latestCompleted(catalogId: String, revisionId: String): OpenApiCollection?
+    fun serviceResult(collectionId: String, serviceId: String): OpenApiServiceResult?
+    fun operationsByIds(ids: Collection<String>): List<OpenApiOperation>
+    fun replaceRelationMatches(collectionId: String, matches: List<OpenApiRelationMatch>)
+    fun relationMatches(collectionId: String, relationId: String): List<OpenApiRelationMatch>
+    fun saveOverride(override: OpenApiOperationOverride)
+    fun findOverride(collectionId: String, relationId: String, restDetailKey: String): OpenApiOperationOverride?
+    fun recordAudit(
+        action: String,
+        collectionId: String?,
+        catalogId: String?,
+        actorId: String?,
+        actorName: String,
+        details: Map<String, Any?> = emptyMap(),
+    )
 }

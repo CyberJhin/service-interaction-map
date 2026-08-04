@@ -41,9 +41,9 @@ class OpenApiContractParser(
                         description = operation.path("description").takeIf(JsonNode::isTextual)?.asText(),
                         deprecated = operation.path("deprecated").asBoolean(false),
                         parameters = parameters,
-                        requestBody = if (swagger) swaggerRequest(parameters) else operation.path("requestBody").takeUnless(JsonNode::isMissingNode),
-                        responses = operation.path("responses").takeIf(JsonNode::isObject)
-                            ?: objectMapper.createObjectNode(),
+                        requestBody = if (swagger) swaggerRequest(parameters, operation, root) else operation.path("requestBody").takeUnless(JsonNode::isMissingNode),
+                        responses = if (swagger) swaggerResponses(operation.path("responses"), operation, root)
+                            else operation.path("responses").takeIf(JsonNode::isObject) ?: objectMapper.createObjectNode(),
                     )
                 }
         }.toList()
@@ -63,9 +63,37 @@ class OpenApiContractParser(
         return result
     }
 
-    private fun swaggerRequest(parameters: JsonNode): JsonNode? = parameters.firstOrNull {
-        it.path("in").asText().equals("body", ignoreCase = true)
-    }?.path("schema")?.takeUnless(JsonNode::isMissingNode)
+    private fun swaggerRequest(parameters: JsonNode, operation: JsonNode, root: JsonNode): JsonNode? {
+        val schema = parameters.firstOrNull {
+            it.path("in").asText().equals("body", ignoreCase = true)
+        }?.path("schema")?.takeUnless(JsonNode::isMissingNode) ?: return null
+        return objectMapper.createObjectNode().also { request ->
+            val content = request.putObject("content")
+            mediaTypes(operation, root, "consumes").forEach { content.putObject(it).set<JsonNode>("schema", schema) }
+        }
+    }
+
+    private fun swaggerResponses(responses: JsonNode, operation: JsonNode, root: JsonNode): JsonNode {
+        if (!responses.isObject) return objectMapper.createObjectNode()
+        val mediaTypes = mediaTypes(operation, root, "produces")
+        return objectMapper.createObjectNode().also { result ->
+            responses.properties().forEach { (status, response) ->
+                val converted = response.deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+                response.path("schema").takeUnless(JsonNode::isMissingNode)?.let { schema ->
+                    converted.remove("schema")
+                    val content = converted.putObject("content")
+                    mediaTypes.forEach { content.putObject(it).set<JsonNode>("schema", schema) }
+                }
+                result.set<JsonNode>(status, converted)
+            }
+        }
+    }
+
+    private fun mediaTypes(operation: JsonNode, root: JsonNode, field: String): List<String> {
+        val values = operation.path(field).takeIf(JsonNode::isArray) ?: root.path(field).takeIf(JsonNode::isArray)
+        return values?.mapNotNull { it.takeIf(JsonNode::isTextual)?.asText()?.trim()?.takeIf(String::isNotBlank) }
+            ?.distinct().orEmpty().ifEmpty { listOf("application/json") }
+    }
 
     private fun operationId(hash: String, method: String, path: String): String {
         val operationHash = MessageDigest.getInstance("SHA-256")

@@ -34,6 +34,7 @@ import type {
   OpenApiProbe,
   OpenApiCollection,
   OpenApiCollectionDetails,
+  OpenApiRelationContract,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -241,6 +242,21 @@ export const api = {
   relation: (catalogId: string, relationId: string, revisionId?: string) => {
     const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
     return request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}${suffix}`)
+  },
+
+  relationOpenApiContract: (catalogId: string, relationId: string, revisionId?: string, collectionId?: string) => {
+    const params = new URLSearchParams()
+    if (revisionId) params.set('revisionId', revisionId)
+    if (collectionId) params.set('collectionId', collectionId)
+    return request<OpenApiRelationContract>(`/api/v1/catalogs/${catalogId}/relations/${relationId}/openapi-contract${params.size ? `?${params}` : ''}`)
+  },
+
+  overrideRelationOpenApiOperation: (catalogId: string, relationId: string, collectionId: string, restDetailKey: string, operationId: string, revisionId?: string) => {
+    const params = new URLSearchParams({ collectionId })
+    if (revisionId) params.set('revisionId', revisionId)
+    return request<OpenApiRelationContract>(`/api/v1/catalogs/${catalogId}/relations/${relationId}/openapi-contract/override?${params}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restDetailKey, operationId }),
+    })
   },
 
   savedMaps: (catalogId: string, query?: string) => {

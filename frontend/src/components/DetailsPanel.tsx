@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../lib/api'
-import type { GraphEdge, GraphNode, ServiceRelation } from '../types/api'
+import type { GraphEdge, GraphNode, OpenApiOperationSummary, OpenApiRestContract, ServiceRelation } from '../types/api'
 
 interface DetailsPanelProps {
   catalogId: string
@@ -162,7 +162,7 @@ export function DetailsPanel({
                 {edges.length > 1 && <h3>{edge.source} → {edge.target}</h3>}
                 {query.isPending && <PanelLoading />}
                 {query.isError && <div className="error-banner">{query.error.message}</div>}
-                {query.data && <RelationDetails relation={query.data} />}
+                {query.data && <><RelationDetails relation={query.data} />{query.data.restDetails.length > 0 && <RelationContractSection catalogId={catalogId} relationId={edge.id} revisionId={revisionId} />}</>}
               </section>
             )
           })}
@@ -170,6 +170,70 @@ export function DetailsPanel({
       )}
     </aside>
   )
+}
+
+function RelationContractSection({ catalogId, relationId, revisionId }: { catalogId: string; relationId: string; revisionId?: string }) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: ['relation-openapi-contract', catalogId, revisionId, relationId],
+    queryFn: () => api.relationOpenApiContract(catalogId, relationId, revisionId),
+  })
+  const override = useMutation({
+    mutationFn: ({ call, operation }: { call: OpenApiRestContract; operation: OpenApiOperationSummary }) => api.overrideRelationOpenApiOperation(
+      catalogId, relationId, query.data!.collectionId!, call.restDetailKey, operation.id, revisionId,
+    ),
+    onSuccess: (value) => queryClient.setQueryData(['relation-openapi-contract', catalogId, revisionId, relationId], value),
+  })
+  return <DetailSection title="Контракт OpenAPI" icon={<Braces size={16} />}>
+    {query.isPending && <PanelLoading />}
+    {query.isError && <div className="contract-state contract-state--warning">Не удалось загрузить контракт: {query.error.message}</div>}
+    {query.data && !query.data.available && <div className="contract-state">{query.data.message}</div>}
+    {query.data?.available && <div className="relation-contract-list">
+      <p className="contract-snapshot-label">OpenAPI snapshot #{query.data.collectionNumber}</p>
+      {query.data.restCalls.length === 0 && <div className="contract-state">В этой связи нет извлечённых endpoint.</div>}
+      {query.data.restCalls.map((call) => <RestContractCard key={call.restDetailKey} call={call} selecting={override.isPending} onSelect={(operation) => override.mutate({ call, operation })} />)}
+      {override.isError && <div className="error-banner">{override.error.message}</div>}
+    </div>}
+  </DetailSection>
+}
+
+function RestContractCard({ call, selecting, onSelect }: { call: OpenApiRestContract; selecting: boolean; onSelect: (operation: OpenApiOperationSummary) => void }) {
+  return <article className="rest-contract-card">
+    <header><div><code>{call.rawPath}</code><small>{call.normalizedPath}</small></div><span className={`contract-match-badge contract-match-badge--${call.status.toLowerCase()}`}>{contractStatusLabel(call.status)}</span></header>
+    {call.status === 'DOCUMENT_UNAVAILABLE' && <div className="contract-state">OpenAPI целевого сервиса недоступен в этом snapshot.</div>}
+    {call.status === 'PATH_NOT_FOUND' && <div className="contract-state">Похожий path в документации не найден.</div>}
+    {call.status === 'AMBIGUOUS_HTTP_METHOD' && <div className="operation-candidates"><p>Путь найден, но HTTP-метод нельзя определить из YAML. Выберите операцию:</p>{call.candidates.map((operation) => <button type="button" disabled={selecting} key={operation.id} onClick={() => onSelect(operation)}><MethodBadge method={operation.method} /><span>{operation.path}<small>{operation.summary ?? operation.operationId ?? 'Без описания'}</small></span></button>)}</div>}
+    {call.selectedOperation && <OperationContract contract={call.selectedOperation} />}
+  </article>
+}
+
+function OperationContract({ contract }: { contract: NonNullable<OpenApiRestContract['selectedOperation']> }) {
+  const parameters = Array.isArray(contract.parameters) ? contract.parameters as Array<Record<string, unknown>> : []
+  return <div className="operation-contract">
+    <div className="operation-title"><MethodBadge method={contract.operation.method} /><div><strong>{contract.operation.path}</strong><small>{contract.operation.summary ?? contract.operation.operationId ?? 'Операция без описания'}</small></div></div>
+    {contract.operation.deprecated && <div className="contract-state contract-state--warning">Операция помечена deprecated.</div>}
+    {parameters.length > 0 && <details><summary>Parameters · {parameters.length}</summary><div className="operation-parameters">{parameters.map((parameter, index) => <div key={`${String(parameter.name)}-${index}`}><code>{String(parameter.name ?? 'parameter')}</code><span>{String(parameter.in ?? 'unknown')}{parameter.required ? ' · required' : ''}</span></div>)}</div></details>}
+    <details open={contract.requestBodies.length > 0}><summary>Request DTO · {contract.requestBodies.length}</summary>{contract.requestBodies.length === 0 ? <div className="contract-state">Тело запроса не описано.</div> : contract.requestBodies.map((body) => <div className="response-schema" key={body.contentType}><strong>{body.contentType}</strong><SchemaTree schema={body.schema} name="body" /></div>)}</details>
+    <details open={contract.responseBodies.length > 0}><summary>Response DTO · {contract.responseBodies.length}</summary>{contract.responseBodies.length === 0 ? <div className="contract-state">DTO ответа не описан.</div> : contract.responseBodies.map((body) => <div className="response-schema" key={`${body.statusCode}-${body.contentType}`}><strong>HTTP {body.statusCode} · {body.contentType}</strong><SchemaTree schema={body.schema} name="response" /></div>)}</details>
+  </div>
+}
+
+function SchemaTree({ schema, name, depth = 0 }: { schema: unknown; name: string; depth?: number }) {
+  if (depth > 8) return <div className="schema-row"><code>{name}</code><span>…</span></div>
+  if (!schema || typeof schema !== 'object') return <div className="schema-row"><code>{name}</code><span>{String(schema ?? 'unknown')}</span></div>
+  const value = schema as Record<string, unknown>
+  const type = typeof value.type === 'string' ? value.type : value.properties ? 'object' : value.oneOf ? 'oneOf' : value.allOf ? 'allOf' : value.anyOf ? 'anyOf' : 'schema'
+  const required = new Set(Array.isArray(value.required) ? value.required.map(String) : [])
+  const properties = value.properties && typeof value.properties === 'object' ? Object.entries(value.properties as Record<string, unknown>) : []
+  const variants = (['allOf', 'oneOf', 'anyOf'] as const).flatMap((kind) => Array.isArray(value[kind]) ? (value[kind] as unknown[]).map((item, index) => [`${kind} ${index + 1}`, item] as const) : [])
+  const enumValues = Array.isArray(value.enum) ? value.enum.map(String).join(' | ') : null
+  return <div className={`schema-node schema-node--depth-${Math.min(depth, 4)}`}><div className="schema-row"><code>{name}</code><span>{type}{typeof value.format === 'string' ? ` · ${value.format}` : ''}{enumValues ? ` · ${enumValues}` : ''}</span></div>{properties.map(([property, child]) => <SchemaTree key={property} schema={child} name={`${property}${required.has(property) ? ' *' : ''}`} depth={depth + 1} />)}{value.items != null && <SchemaTree schema={value.items} name="items" depth={depth + 1} />}{variants.map(([label, child]) => <SchemaTree key={label} schema={child} name={label} depth={depth + 1} />)}</div>
+}
+
+function MethodBadge({ method }: { method: string }) { return <span className={`http-method http-method--${method.toLowerCase()}`}>{method}</span> }
+
+function contractStatusLabel(status: OpenApiRestContract['status']) {
+  return ({ MATCHED: 'Сопоставлено', MANUALLY_RESOLVED: 'Выбрано вручную', AMBIGUOUS_HTTP_METHOD: 'Нужен HTTP-метод', PATH_NOT_FOUND: 'Path не найден', DOCUMENT_UNAVAILABLE: 'Нет документа' } as const)[status]
 }
 
 function RelationDetails({ relation }: { relation: ServiceRelation }) {

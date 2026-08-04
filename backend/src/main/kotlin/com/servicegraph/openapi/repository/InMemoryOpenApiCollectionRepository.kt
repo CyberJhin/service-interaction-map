@@ -8,6 +8,8 @@ import com.servicegraph.openapi.model.OpenApiOperation
 import com.servicegraph.openapi.model.OpenApiSchema
 import com.servicegraph.openapi.model.OpenApiServiceResult
 import com.servicegraph.openapi.model.OpenApiServiceResultStatus
+import com.servicegraph.openapi.model.OpenApiRelationMatch
+import com.servicegraph.openapi.model.OpenApiOperationOverride
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -23,6 +25,8 @@ class InMemoryOpenApiCollectionRepository : OpenApiCollectionRepository {
     private val documents = ConcurrentHashMap<String, OpenApiDocument>()
     private val operations = ConcurrentHashMap<String, List<OpenApiOperation>>()
     private val schemas = ConcurrentHashMap<String, List<OpenApiSchema>>()
+    private val matches = ConcurrentHashMap<String, List<OpenApiRelationMatch>>()
+    private val overrides = ConcurrentHashMap<Triple<String, String, String>, OpenApiOperationOverride>()
 
     override fun nextCollectionNumber(catalogId: String, revisionId: String): Int = collections.values
         .filter { it.catalogId == catalogId && it.catalogRevisionId == revisionId }
@@ -114,4 +118,31 @@ class InMemoryOpenApiCollectionRepository : OpenApiCollectionRepository {
 
     override fun operations(hash: String): List<OpenApiOperation> = operations[hash].orEmpty()
     override fun schemas(hash: String): List<OpenApiSchema> = schemas[hash].orEmpty()
+    override fun latestCompleted(catalogId: String, revisionId: String): OpenApiCollection? = collections.values
+        .filter { it.catalogId == catalogId && it.catalogRevisionId == revisionId }
+        .filter { it.status in setOf(OpenApiCollectionStatus.COMPLETED, OpenApiCollectionStatus.COMPLETED_WITH_ERRORS) }
+        .maxByOrNull { it.number }
+    override fun serviceResult(collectionId: String, serviceId: String): OpenApiServiceResult? = results[collectionId]?.get(serviceId)
+    override fun operationsByIds(ids: Collection<String>): List<OpenApiOperation> {
+        val wanted = ids.toSet()
+        return operations.values.flatten().filter { it.id in wanted }
+    }
+    override fun replaceRelationMatches(collectionId: String, matches: List<OpenApiRelationMatch>) {
+        this.matches[collectionId] = matches
+    }
+    override fun relationMatches(collectionId: String, relationId: String): List<OpenApiRelationMatch> =
+        matches[collectionId].orEmpty().filter { it.relationId == relationId }
+    override fun saveOverride(override: OpenApiOperationOverride) {
+        overrides[Triple(override.collectionId, override.relationId, override.restDetailKey)] = override
+    }
+    override fun findOverride(collectionId: String, relationId: String, restDetailKey: String): OpenApiOperationOverride? =
+        overrides[Triple(collectionId, relationId, restDetailKey)]
+    override fun recordAudit(
+        action: String,
+        collectionId: String?,
+        catalogId: String?,
+        actorId: String?,
+        actorName: String,
+        details: Map<String, Any?>,
+    ) = Unit
 }

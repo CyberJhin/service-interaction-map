@@ -114,6 +114,7 @@ export interface OpenApiServiceResult {
   status: OpenApiServiceResultStatus
   attempts: OpenApiFetchAttempt[]
   usedSourceId: string | null
+  usedSourceKind: OpenApiSourceKind | null
   documentHash: string | null
   errorCode: string | null
   errorDetail: string | null
@@ -121,11 +122,52 @@ export interface OpenApiServiceResult {
   schemaCount: number
   startedAt: string | null
   finishedAt: string | null
+  documentReceivedAt: string | null
 }
 
 export interface OpenApiCollectionDetails {
   collection: OpenApiCollection
   services: OpenApiServiceResult[]
+}
+
+export type OpenApiRelationMatchStatus = 'MATCHED' | 'AMBIGUOUS_HTTP_METHOD' | 'PATH_NOT_FOUND' | 'DOCUMENT_UNAVAILABLE' | 'MANUALLY_RESOLVED'
+
+export interface OpenApiOperationSummary {
+  id: string
+  method: string
+  path: string
+  operationId: string | null
+  summary: string | null
+  deprecated: boolean
+}
+
+export interface OpenApiOperationContract {
+  operation: OpenApiOperationSummary
+  description: string | null
+  parameters: unknown
+  requestBodies: Array<{ contentType: string; schema: unknown }>
+  responseBodies: Array<{ statusCode: string; contentType: string; schema: unknown }>
+}
+
+export interface OpenApiRestContract {
+  restDetailKey: string
+  targetServiceId: string
+  rawPath: string
+  normalizedPath: string
+  status: OpenApiRelationMatchStatus
+  candidates: OpenApiOperationSummary[]
+  selectedOperation: OpenApiOperationContract | null
+  manuallyResolved: boolean
+}
+
+export interface OpenApiRelationContract {
+  available: boolean
+  message: string | null
+  collectionId: string | null
+  collectionNumber: number | null
+  catalogRevisionId: string
+  relationId: string
+  restCalls: OpenApiRestContract[]
 }
 
 export interface LocalUser {

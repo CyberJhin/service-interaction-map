@@ -48,7 +48,15 @@ class OpenApiCollectionCoordinator(
         return start(source.catalogId, source.catalogRevisionId, services, OpenApiCollectionTrigger.RETRY_ERRORS)
     }
 
-    fun cancel(collectionId: String): Boolean = repository.requestCancellation(collectionId)
+    fun cancel(collectionId: String): Boolean {
+        val collection = repository.find(collectionId) ?: return false
+        val cancelled = repository.requestCancellation(collectionId)
+        if (cancelled) {
+            val actor = actors.current()
+            repository.recordAudit("COLLECTION_CANCEL_REQUESTED", collectionId, collection.catalogId, actor.id, actor.displayName)
+        }
+        return cancelled
+    }
 
     private fun start(
         catalogId: String,
@@ -74,6 +82,14 @@ class OpenApiCollectionCoordinator(
             createdAt = now,
         )
         repository.create(collection, serviceIds.distinct())
+        repository.recordAudit(
+            action = "COLLECTION_STARTED",
+            collectionId = collection.id,
+            catalogId = catalogId,
+            actorId = actor.id,
+            actorName = actor.displayName,
+            details = mapOf("trigger" to trigger.name, "revisionId" to revisionId, "serviceCount" to serviceIds.distinct().size),
+        )
         executor.execute { runner.run(collection.id) }
         return requireNotNull(repository.find(collection.id))
     }

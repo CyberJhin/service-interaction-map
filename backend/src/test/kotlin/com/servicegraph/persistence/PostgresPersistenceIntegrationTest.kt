@@ -14,6 +14,9 @@ import com.servicegraph.openapi.model.OpenApiCollectionTrigger
 import com.servicegraph.openapi.model.OpenApiDocument
 import com.servicegraph.openapi.model.OpenApiOperation
 import com.servicegraph.openapi.model.OpenApiSchema
+import com.servicegraph.openapi.model.OpenApiRelationMatch
+import com.servicegraph.openapi.model.OpenApiRelationMatchStatus
+import com.servicegraph.openapi.model.OpenApiOperationOverride
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
@@ -112,6 +115,24 @@ class PostgresPersistenceIntegrationTest {
         check(openApiCollections.findDocument(documentHash)?.storageKey?.endsWith(".openapi.gz") == true)
         check(openApiCollections.operations(documentHash).single().operationId == "getOrder")
         check(openApiCollections.schemas(documentHash).single().name == "OrderDto")
+
+        val match = OpenApiRelationMatch(
+            id = "openapi-match-${UUID.randomUUID()}", collectionId = collection.id, catalogRevisionId = revisionId,
+            relationId = "relation-test", restDetailKey = "config.yaml|integration.orders.path|order",
+            targetServiceId = "orders-service", rawPath = "/orders/42", normalizedPath = "/orders/42",
+            status = OpenApiRelationMatchStatus.MATCHED, candidateOperationIds = listOf(operation.id),
+            selectedOperationId = operation.id, createdAt = now,
+        )
+        openApiCollections.replaceRelationMatches(collection.id, listOf(match))
+        openApiCollections.saveOverride(OpenApiOperationOverride(
+            catalogRevisionId = revisionId, collectionId = collection.id, relationId = match.relationId,
+            restDetailKey = match.restDetailKey, selectedOperationId = operation.id, updatedById = null,
+            updatedByName = "integration-test", createdAt = now, updatedAt = now,
+        ))
+        openApiCollections.recordAudit("OPERATION_OVERRIDE_UPDATED", collection.id, catalogId, null, "integration-test")
+        check(openApiCollections.relationMatches(collection.id, match.relationId).single().selectedOperationId == operation.id)
+        check(openApiCollections.findOverride(collection.id, match.relationId, match.restDetailKey)?.selectedOperationId == operation.id)
+        check(jdbc.queryForObject("SELECT count(*) FROM openapi_audit_event WHERE collection_id = ?", Int::class.java, collection.id) == 1)
     }
 
     @Test

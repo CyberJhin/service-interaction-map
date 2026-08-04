@@ -25,6 +25,7 @@ class OpenApiCollectionRunner(
     private val fetcher: OpenApiDocumentFetcher,
     private val parser: OpenApiContractParser,
     private val storage: OpenApiDocumentStorage,
+    private val relationMatcher: OpenApiRelationMatcher? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -37,6 +38,8 @@ class OpenApiCollectionRunner(
                 executor.submit { process(queued, collection.settingsSnapshot) }
             }
             futures.forEach { future -> runCatching { future.get() }.onFailure { log.error("OpenAPI worker failed", it) } }
+            runCatching { relationMatcher?.match(collectionId) }
+                .onFailure { log.error("OpenAPI relation matching failed for collection {}", collectionId, it) }
             val counts = repository.refreshCounts(collectionId).counts
             val cancelled = repository.cancellationRequested(collectionId)
             val status = when {
@@ -130,7 +133,8 @@ class OpenApiCollectionRunner(
                         return
                     } catch (error: Exception) {
                         val cause = rootCause(error)
-                        val invalid = cause is IllegalArgumentException
+                        val invalid = cause is IllegalArgumentException &&
+                            cause !is com.servicegraph.openapi.exception.OpenApiUrlRejectedException
                         attempts += attempt(
                             source,
                             uri,

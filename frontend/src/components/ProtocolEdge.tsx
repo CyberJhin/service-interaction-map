@@ -165,7 +165,9 @@ export function ProtocolEdge(props: EdgeProps<ProtocolFlowEdge>) {
             )}
             {placement.direction.protocols.map((protocol) => (
               <span key={protocol} className={`protocol-badge protocol-badge--${protocol.toLowerCase()}`}>
-                {protocolLabel(protocol)}
+                {protocol === 'REST' && placement.direction.restOperationCount > 0
+                  ? `REST · ${placement.direction.restOperationCount}`
+                  : protocolLabel(protocol)}
               </span>
             ))}
             {placement.side === 'forward' && (
