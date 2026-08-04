@@ -18,6 +18,7 @@ import type { GraphEdge, GraphNode, ServiceRelation } from '../types/api'
 
 interface DetailsPanelProps {
   catalogId: string
+  revisionId?: string
   node?: GraphNode
   edges?: GraphEdge[]
   onClose: () => void
@@ -33,6 +34,7 @@ interface DetailsPanelProps {
 
 export function DetailsPanel({
   catalogId,
+  revisionId,
   node,
   edges,
   onClose,
@@ -47,14 +49,14 @@ export function DetailsPanel({
 }: DetailsPanelProps) {
   const externalMessaging = Boolean(node?.id.startsWith('external:messaging:'))
   const serviceQuery = useQuery({
-    queryKey: ['service-details', catalogId, node?.id],
-    queryFn: () => api.service(catalogId, node!.id),
+    queryKey: ['service-details', catalogId, revisionId, node?.id],
+    queryFn: () => api.service(catalogId, node!.id, revisionId),
     enabled: Boolean(node),
   })
   const relationQueries = useQueries({
     queries: (edges ?? []).map((edge) => ({
-      queryKey: ['relation-details', catalogId, edge.id],
-      queryFn: () => api.relation(catalogId, edge.id),
+      queryKey: ['relation-details', catalogId, revisionId, edge.id],
+      queryFn: () => api.relation(catalogId, edge.id, revisionId),
     })),
   })
   const edgeTitle = edges?.length ? relationGroupTitle(edges) : ''

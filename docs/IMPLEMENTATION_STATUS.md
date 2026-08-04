@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-07-28
+Last updated: 2026-08-01
 
 ## Roadmap
 
@@ -13,6 +13,8 @@ Last updated: 2026-07-28
 | 5 | Layout and details | Complete |
 | 6 | Diagnostics and overrides | Complete |
 | 7 | Export and hardening | Complete |
+| 8 | Saved maps and immutable catalog revisions | Complete |
+| 9 | PostgreSQL persistence and source storage | Complete |
 
 ## Stage 1 acceptance checklist
 
@@ -206,7 +208,133 @@ Stage 7 verification on 2026-07-28:
   `/actuator/health` through the frontend proxy returned `UP`;
 - CSP and the remaining nginx security headers were verified on the live response.
 
+## Stage 9 acceptance checklist
+
+- [x] Flyway owns the PostgreSQL schema.
+- [x] Catalogs, immutable revision snapshots and saved maps use transactional repositories.
+- [x] Services and relations are persisted in normalized, indexed revision tables.
+- [x] Optimistic saved-map updates use an atomic version predicate.
+- [x] Original ZIP/YAML sources use a separate persistent Docker volume.
+- [x] Existing JSON catalogs and saved maps are imported once without deleting their files.
+- [x] PostgreSQL and source volumes have coordinated backup and restore scripts.
+- [x] Docker Compose waits for PostgreSQL readiness before starting the backend.
+- [x] Full backend/frontend/E2E and live Docker restart verification.
+
 ## MVP acceptance summary
+
+Catalog revision verification on 2026-08-01:
+
+- immutable file snapshots with SHA-256 and legacy-catalog migration;
+- revision-aware graph, service source and saved-map APIs;
+- comparison and saved-map migration-copy integration tests;
+- frontend unit tests: 53 passed;
+- Playwright: 18 scenarios passed, including the complete revision workflow;
+- production TypeScript/Vite build and ESLint passed.
+
+PostgreSQL persistence verification on 2026-08-01:
+
+- backend: 64 tests passed, including PostgreSQL 16 Testcontainers, transaction rollback,
+  optimistic locking and idempotent legacy migration;
+- frontend: 53 unit tests passed; ESLint and production Vite build passed;
+- Playwright: all 18 scenarios passed against the updated stack;
+- 14 existing catalogs, 15 revisions, 359 normalized services, 424 normalized
+  relations and 1 saved map migrated into PostgreSQL;
+- original YAML was read from the separate source volume through its database storage key;
+- PostgreSQL restart preserved all data and the backend connection recovered;
+- backup produced a PostgreSQL custom dump, source archive and matching SHA-256 manifest;
+- the dump restored successfully into an isolated verification database containing all 14 catalogs;
+- nginx continued proxying successfully after backend recreation through dynamic Docker DNS.
+
+## Stage 10: local users and authorization
+
+- [x] One-time installation setup creates the first administrator without default credentials.
+- [x] Public account creation closes after setup; administrators create later accounts.
+- [x] Passwords use BCrypt cost 12 and never leave the identity layer as hashes.
+- [x] Server-side sessions use an HttpOnly, SameSite cookie and rotate on login.
+- [x] State-changing API calls require a cookie/header CSRF token pair.
+- [x] Catalogs and immutable revisions remain shared reference data.
+- [x] Saved maps are owner-scoped and expose creator/last-editor metadata.
+- [x] Legacy unowned maps transfer atomically to the first administrator.
+- [x] PostgreSQL indexes support username lookup and owner-scoped map listing.
+- [x] The frontend includes first-run setup, login, logout and administrator user management.
+
+Local-account verification on 2026-08-01:
+
+- backend: 65 tests passed, including PostgreSQL 16 setup, CSRF, role checks and
+  owner-isolated saved-map workspaces;
+- frontend: 55 unit tests passed; ESLint and production TypeScript/Vite build passed;
+- Playwright: all 18 catalog, graph, revision and saved-map scenarios passed with four workers;
+- live Docker PostgreSQL upgraded from Flyway V1 to V2 while preserving 14 catalogs
+  and one legacy saved map; the first-admin screen opened without console errors;
+- unauthenticated catalog access returned 401, setup without CSRF returned 403,
+  and the application deliberately remains in first-run state with no default credentials.
+
+## Stage 11: multiple catalogs and catalog-scoped access
+
+- [x] The authenticated home page lists every catalog visible to the current user.
+- [x] Any authenticated user can create a catalog and becomes its OWNER.
+- [x] OWNER grants VIEWER, EDITOR or OWNER access by an existing local username.
+- [x] VIEWER can read the catalog and maintain private saved maps.
+- [x] EDITOR can also upload revisions and change catalog configuration.
+- [x] OWNER can also manage access and delete the catalog; the last owner cannot be removed.
+- [x] Global administrators can manage all catalogs without a separate membership row.
+- [x] Flyway V3 backfills legacy catalogs to the earliest administrator.
+- [x] Navigation returns from global user administration to the originating catalog.
+
+Catalog-access verification on 2026-08-01:
+
+- backend: 65 tests passed from a clean rerun, including PostgreSQL 16 migration,
+  catalog isolation, VIEWER denial, EDITOR revision upload and last-owner protection;
+- frontend: 57 unit tests passed; ESLint passed; production Vite output was generated;
+- Playwright: all 19 catalog, graph, revision and saved-map scenarios passed, including
+  the multi-catalog workspace home and visual baselines at three viewport sizes;
+- live Docker PostgreSQL upgraded from Flyway V2 to V3 with all 15 catalogs preserved,
+  15 owner memberships created and zero catalogs left without an owner.
+
+## Stage 12: private and shared saved maps
+
+- [x] Every saved map has `PRIVATE` or `SHARED` visibility.
+- [x] Private maps are discoverable only by explicit map members.
+- [x] Shared maps give all catalog participants an implicit VIEWER role.
+- [x] Explicit OWNER, EDITOR and VIEWER memberships control map mutations.
+- [x] Only OWNER changes visibility, manages access and deletes a map.
+- [x] EDITOR updates map state and metadata; VIEWER can open and create a private copy.
+- [x] The last map owner cannot be removed or demoted.
+- [x] Users without catalog access cannot receive map access.
+- [x] Existing maps migrate to private ownership through Flyway V4.
+- [x] The UI provides map scope filters, visibility/role badges and an access dialog.
+
+Saved-map sharing verification on 2026-08-01:
+
+- backend: 65 tests passed from a clean rerun; PostgreSQL integration covers private discovery, explicit VIEWER denial, implicit
+  SHARED viewing, EDITOR updates, last-owner protection and return to PRIVATE;
+- frontend: 58 unit tests passed; ESLint and the production TypeScript/Vite build passed;
+- Playwright: all 20 scenarios passed, including publishing a map and closing it back
+  to private without regressing navigation, conflict handling or graph visuals;
+- live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V4 is applied,
+  both existing maps have an explicit OWNER and no map is left without an owner.
+
+## Stage 13: collaboration and saved-map history
+
+- [x] Every successful content or visibility mutation creates an immutable version snapshot.
+- [x] Restoring an older snapshot creates a new version and preserves current visibility and memberships.
+- [x] VIEWER can inspect history and audit; EDITOR and OWNER can restore versions.
+- [x] Optimistic-lock conflicts expose expected and actual versions without discarding local UI state.
+- [x] Content, restore, visibility and member-management actions are written to an append-only audit stream.
+- [x] Changes and restores of shared maps create persistent notifications for other catalog participants.
+- [x] Users can inspect unread notifications, mark one or all read and open the changed map.
+- [x] Flyway V5 backfills the current state of existing maps as the starting history point.
+- [x] UI provides version/audit tabs, guarded restoration and a polling notification center.
+
+Collaboration verification on 2026-08-01:
+
+- backend: all 65 tests passed from a clean rerun; PostgreSQL integration covers immutable
+  versions, restore, stale restore conflicts, audit, notification delivery and read state;
+- frontend: all 58 unit tests passed; ESLint and production TypeScript/Vite build passed;
+- Playwright: all 21 scenarios passed, including history/audit rendering, restore requests,
+  stale-edit recovery and the existing graph visual baselines;
+- live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V5 is applied,
+  and both existing maps have a current immutable history snapshot with no gaps.
 
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,

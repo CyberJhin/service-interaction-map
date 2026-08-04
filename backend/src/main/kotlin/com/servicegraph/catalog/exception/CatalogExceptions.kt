@@ -12,6 +12,9 @@ class CatalogImportException(
     message: String,
 ) : RuntimeException(message)
 
+class DuplicateCatalogRevisionException(sourceHash: String) :
+    RuntimeException("An identical catalog version already exists (SHA-256: $sourceHash)")
+
 class UnknownServiceException(serviceId: String) :
     RuntimeException("Service '$serviceId' was not found")
 

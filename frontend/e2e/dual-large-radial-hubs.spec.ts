@@ -69,7 +69,7 @@ test('keeps two connected dense hubs usable after expanding the second hub', asy
 })
 
 async function uploadCatalog(page: import('@playwright/test').Page) {
-  await page.goto('/')
+  await page.goto('/catalogs/new')
   await page.locator('input[type=file]').setInputFiles(archivePath)
   await page.getByLabel('Название каталога необязательно')
     .fill('Two connected dense hubs')

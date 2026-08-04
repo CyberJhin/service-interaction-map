@@ -9,11 +9,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN useradd --system --uid 10001 --create-home service-map \
-    && mkdir -p /app/data \
+    && mkdir -p /app/storage /app/legacy-data \
     && chown -R service-map:service-map /app
 COPY --from=build --chown=service-map:service-map /workspace/backend/build/libs/app.jar /app/app.jar
 USER service-map
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod
-ENV SERVICE_MAP_DATA_DIR=/app/data
+ENV SERVICE_MAP_SOURCE_STORAGE_DIR=/app/storage
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

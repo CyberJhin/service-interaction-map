@@ -1,9 +1,31 @@
 export type CatalogStatus = 'PROCESSING' | 'READY' | 'FAILED'
+export type CatalogRole = 'VIEWER' | 'EDITOR' | 'OWNER'
 export type GraphDirection = 'OUTGOING' | 'INCOMING' | 'BOTH'
 export type RelationProtocol = 'REST' | 'KAFKA' | 'RABBITMQ' | 'MESSAGING' | 'UNKNOWN'
 export type RelationConfidence = 'HIGH' | 'MEDIUM' | 'LOW'
 export type DiagnosticSeverity = 'INFO' | 'WARNING' | 'ERROR'
 export type LayoutMode = 'RADIAL' | 'LAYERED'
+export type UserRole = 'ADMIN' | 'USER'
+export type SavedMapVisibility = 'PRIVATE' | 'SHARED'
+export type SavedMapRole = 'VIEWER' | 'EDITOR' | 'OWNER'
+export type SavedMapChangeType = 'CREATED' | 'UPDATED' | 'VISIBILITY_CHANGED' | 'RESTORED' | 'IMPORTED'
+export type SavedMapAuditAction = 'CREATED' | 'UPDATED' | 'RESTORED' | 'VISIBILITY_CHANGED' | 'MEMBER_GRANTED' | 'MEMBER_ROLE_CHANGED' | 'MEMBER_REMOVED' | 'DELETED'
+
+export interface LocalUser {
+  id: string
+  username: string
+  displayName: string
+  role: UserRole
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AuthSession {
+  authenticated: boolean
+  setupRequired: boolean
+  user: LocalUser | null
+}
 
 export interface ImportSummary {
   services: number
@@ -18,6 +40,7 @@ export interface ImportSummary {
 export interface CatalogImportResponse {
   catalogId: string
   status: CatalogStatus
+  revisionId: string | null
 }
 
 export interface CatalogStatusResponse {
@@ -30,6 +53,58 @@ export interface CatalogStatusResponse {
   failureDetail: string | null
   createdAt: string
   updatedAt: string
+  currentRevisionId: string | null
+  currentRevisionNumber: number
+  role: CatalogRole
+}
+
+export interface CatalogSummary {
+  catalogId: string
+  name: string | null
+  status: CatalogStatus
+  summary: ImportSummary | null
+  currentRevisionNumber: number
+  updatedAt: string
+  role: CatalogRole
+}
+
+export interface CatalogMember {
+  userId: string
+  username: string
+  displayName: string
+  role: CatalogRole
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UserCatalogAccess {
+  catalogId: string
+  name: string | null
+  role: CatalogRole | null
+  inherited: boolean
+}
+
+export interface CatalogRevision {
+  id: string
+  catalogId: string
+  number: number
+  sourceHash: string
+  createdAt: string
+  summary: ImportSummary
+  active: boolean
+}
+
+export interface RevisionChangeSet {
+  added: string[]
+  removed: string[]
+  changed: string[]
+}
+
+export interface CatalogRevisionComparison {
+  fromRevision: CatalogRevision
+  toRevision: CatalogRevision
+  services: RevisionChangeSet
+  relations: RevisionChangeSet
 }
 
 export interface Diagnostic {
@@ -167,4 +242,120 @@ export interface ServiceRelation {
   messagingDetails: MessagingRelationDetail[]
   confidence: RelationConfidence
   diagnostics: Diagnostic[]
+}
+
+export interface SavedMapViewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+export interface SavedMapState {
+  schemaVersion: 1
+  rootServiceIds: string[]
+  depth: number
+  expandedServiceIds: string[]
+  hiddenServiceIds: string[]
+  protocols: RelationProtocol[]
+  direction: GraphDirection
+  layout: LayoutMode
+  viewport: SavedMapViewport
+  selectedElement: string | null
+}
+
+export interface SavedMap {
+  id: string
+  catalogId: string
+  catalogRevisionId: string
+  name: string
+  description: string | null
+  state: SavedMapState
+  nodeCount: number
+  edgeCount: number
+  version: number
+  visibility: SavedMapVisibility
+  currentUserRole: SavedMapRole
+  ownerId: string | null
+  ownerName: string | null
+  createdById: string | null
+  createdByName: string | null
+  updatedById: string | null
+  updatedByName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateSavedMapRequest {
+  name: string
+  description?: string | null
+  catalogRevisionId?: string | null
+  visibility?: SavedMapVisibility
+  state: SavedMapState
+}
+
+export interface UpdateSavedMapRequest extends CreateSavedMapRequest {
+  version: number
+}
+
+export interface SavedMapMigrationPreview {
+  sourceRevisionId: string
+  targetRevisionId: string
+  canMigrate: boolean
+  missingRootServiceIds: string[]
+  removedExpandedServiceIds: string[]
+  removedHiddenServiceIds: string[]
+  migratedState: SavedMapState | null
+  nodeCount: number | null
+  edgeCount: number | null
+}
+
+export interface SavedMapMember {
+  userId: string
+  username: string
+  displayName: string
+  role: SavedMapRole
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SavedMapVersion {
+  version: number
+  catalogRevisionId: string | null
+  name: string
+  description: string | null
+  state: SavedMapState
+  nodeCount: number
+  edgeCount: number
+  visibility: SavedMapVisibility
+  changeType: SavedMapChangeType
+  changeSummary: string
+  actorId: string | null
+  actorName: string
+  createdAt: string
+}
+
+export interface SavedMapAuditEvent {
+  id: string
+  action: SavedMapAuditAction
+  mapVersion: number | null
+  actorId: string | null
+  actorName: string
+  details: Record<string, string>
+  createdAt: string
+}
+
+export interface UserNotification {
+  id: string
+  catalogId: string
+  savedMapId: string
+  type: string
+  title: string
+  message: string
+  readAt: string | null
+  createdAt: string
+}
+
+export interface NotificationInbox {
+  items: UserNotification[]
+  unreadCount: number
 }

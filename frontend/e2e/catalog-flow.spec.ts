@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test'
 import { longServiceName, uploadCatalog } from './catalog-fixture'
 
+test('lists the imported catalog on the workspace home', async ({ page }) => {
+  await uploadCatalog(page)
+  const catalogId = new URL(page.url()).pathname.split('/')[2]
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Каталоги сервисов' })).toBeVisible()
+  await expect(page.locator(`a[href="/catalogs/${catalogId}/map"]`)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Создать каталог' })).toHaveAttribute('href', '/catalogs/new')
+})
+
 test('upload, filter, inspect relation and open export', async ({ page }) => {
   await uploadCatalog(page)
   await expectHealthyLayout(page)
@@ -87,6 +97,33 @@ test('keeps the graph mounted while unclassified relations are toggled next to R
   await page.waitForTimeout(1_000)
   await expect(page.locator('.service-node')).toHaveCount(2)
   await expectHealthyLayout(page, false)
+})
+
+test('fits every radial node inside a 1280x720 canvas while keeping the root centered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadCatalog(page)
+  await page.getByRole('button', { name: 'Вписать карту' }).click()
+
+  await expect.poll(() => page.locator('.map-canvas').evaluate((canvas) => {
+    const canvasBox = canvas.getBoundingClientRect()
+    const nodes = [...document.querySelectorAll<HTMLElement>('.service-node')]
+    const root = document.querySelector<HTMLElement>('.react-flow__node[data-id="application-service"]')
+    const rootBox = root?.getBoundingClientRect()
+    return {
+      allInside: nodes.every((node) => {
+        const box = node.getBoundingClientRect()
+        return box.left >= canvasBox.left - 1 &&
+          box.right <= canvasBox.right + 1 &&
+          box.top >= canvasBox.top - 1 &&
+          box.bottom <= canvasBox.bottom + 1
+      }),
+      rootCentered: Boolean(rootBox) && Math.abs(
+        (rootBox!.left + rootBox!.right) / 2 - (canvasBox.left + canvasBox.right) / 2,
+      ) <= 2 && Math.abs(
+        (rootBox!.top + rootBox!.bottom) / 2 - (canvasBox.top + canvasBox.bottom) / 2,
+      ) <= 2,
+    }
+  })).toEqual({ allInside: true, rootCentered: true })
 })
 
 test('combines reciprocal service relations into one directional corridor', async ({ page }) => {
@@ -198,6 +235,11 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await uploadCatalog(page)
     await expectHealthyLayout(page)
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await expect.poll(() => page.locator('.service-node').evaluateAll((nodes) => (
+      nodes.every((node) => getComputedStyle(node).opacity === '1')
+    ))).toBe(true)
     await expect(page).toHaveScreenshot(`edge-labels-final-${viewport.width}x${viewport.height}.png`, {
       fullPage: true,
     })

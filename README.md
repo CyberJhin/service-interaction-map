@@ -17,6 +17,10 @@ contextual diagnostic actions, persistent alias/binding override editors, and
 PNG, SVG, and normalized JSON export. Production packaging includes a non-root
 backend image, an nginx frontend with API proxy and security headers,
 configurable CORS, JSON logging, health checks, and persistent catalog storage.
+PostgreSQL-backed local accounts provide session authentication,
+administrator-managed users, private saved-map workspaces, and catalog-scoped
+VIEWER, EDITOR and OWNER permissions. Saved maps can remain private or be shared
+with every catalog participant, with optional per-user map roles.
 
 ## Run tests
 
@@ -50,8 +54,10 @@ Useful local endpoints:
 - OpenAPI JSON: `http://localhost:8080/api-docs`
 - Health: `http://localhost:8080/actuator/health`
 
-Catalog data is stored under `./data/catalogs` by default. Override it with
-`SERVICE_MAP_DATA_DIR`.
+Without the production profile, catalog data is stored under
+`./data/catalogs` for lightweight local development and tests. Docker uses
+PostgreSQL for catalogs, revisions, normalized services/relations and saved
+maps. Original ZIP/YAML sources are kept in a separate persistent volume.
 
 ## Run the frontend
 
@@ -102,13 +108,57 @@ Open `http://localhost:8088`. The frontend container proxies `/api` and
 `/actuator` to the backend. Swagger UI remains available directly at
 `http://localhost:8080/swagger-ui.html`.
 
-Catalog state is bind-mounted from `./data` into `/app/data`. For deployment on
-a different origin, set `SERVICE_MAP_CORS_ALLOWED_ORIGINS` in
-`docker-compose.yml` or the container environment. Multiple origins are
-comma-separated.
+On the first opening, the application redirects to `/setup`. Create the first
+administrator there; no default login or password exists. After setup, public
+registration is closed. Administrators create additional local accounts from
+the **Пользователи** page. Any authenticated user can create a catalog and
+becomes its owner. Owners grant access by login on the catalog's **Доступ**
+page: VIEWER can inspect the catalog and keep private saved maps, EDITOR can
+also upload revisions and edit catalog configuration, and OWNER can additionally
+manage members and delete the catalog. Global administrators can access and
+manage every catalog. Existing catalogs and unowned maps are assigned to the
+first administrator during upgrade.
+
+Saved maps have independent access rules. `PRIVATE` maps are visible only to
+their owners and explicitly invited users. `SHARED` maps are visible to every
+participant of the catalog as VIEWER; an explicit map membership may promote a
+user to EDITOR or OWNER. EDITOR can update map state and metadata, OWNER can also
+change visibility, grant access and delete the map. Copying any accessible map
+always creates a new private map owned by the current user.
+
+Every successful save creates an immutable map version. The **История и аудит**
+dialog shows who changed the map and lets an EDITOR or OWNER restore an older
+snapshot through a new version without rolling back current access rules. A stale
+save returns the expected and actual versions, while the UI keeps local changes and
+offers reload or a private copy. Changes to shared maps create persistent in-app
+notifications for the other catalog participants; read state survives restarts.
+
+Authentication uses a server-side session and CSRF protection. For an HTTPS
+deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The
+default `false` value is intended only for local HTTP access.
+
+The first PostgreSQL startup imports former catalogs from `./data` without
+changing or deleting those files. Subsequent starts skip catalogs already in
+the database. PostgreSQL and uploaded source archives use separate named Docker
+volumes. For deployment on a different origin, set
+`SERVICE_MAP_CORS_ALLOWED_ORIGINS` in `docker-compose.yml` or the container
+environment. Multiple origins are comma-separated.
 
 Stop the stack without deleting catalog data:
 
 ```powershell
 docker compose down
+```
+
+Do not add `-v` unless the database and source archives must be permanently
+deleted. Create a coordinated database/files backup with:
+
+```powershell
+powershell -File scripts/backup.ps1
+```
+
+Restore it during a maintenance window with:
+
+```powershell
+powershell -File scripts/restore.ps1 -BackupDirectory ./backups/service-map-YYYYMMDD-HHMMSS
 ```

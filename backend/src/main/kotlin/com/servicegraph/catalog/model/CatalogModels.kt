@@ -35,4 +35,17 @@ data class PersistedCatalog(
     val bindingOverrides: Map<String, Map<String, BindingOverride>> = emptyMap(),
     val failureCode: String? = null,
     val failureDetail: String? = null,
+    val currentRevisionId: String? = null,
+    val currentRevisionNumber: Int = 1,
+    val sourceHash: String? = null,
+)
+
+data class CatalogRevision(
+    val id: String,
+    val catalogId: String,
+    val number: Int,
+    val sourceHash: String,
+    val createdAt: Instant,
+    val summary: ImportSummary,
+    val active: Boolean,
 )

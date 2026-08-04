@@ -1,6 +1,7 @@
 package com.servicegraph.catalog.graph.controller
 
 import com.servicegraph.catalog.service.CatalogService
+import com.servicegraph.catalog.access.service.CatalogAccessService
 import com.servicegraph.catalog.graph.dto.GraphResponse
 import com.servicegraph.catalog.graph.mapper.GraphMapper
 import com.servicegraph.catalog.graph.model.GraphDirection
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException
 @RequestMapping("/api/v1/catalogs/{catalogId}")
 class GraphController(
     private val catalogService: CatalogService,
+    private val access: CatalogAccessService,
 ) {
     @GetMapping("/graph")
     fun graph(
@@ -32,7 +34,9 @@ class GraphController(
         @RequestParam(defaultValue = "true") includeUnresolved: Boolean,
         @RequestParam(defaultValue = "false") includeSelfLoops: Boolean,
         @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) revisionId: String?,
     ): GraphResponse {
+        access.requireViewer(catalogId)
         val protocolSet = parseProtocols(protocols)
         val view = catalogService.graph(
             catalogId,
@@ -43,9 +47,10 @@ class GraphController(
             includeUnresolved,
             includeSelfLoops,
             search,
+            revisionId,
         )
         return GraphMapper.response(
-            catalogService.get(catalogId),
+            catalogService.get(catalogId, revisionId),
             view,
             root,
             depth,
@@ -60,17 +65,25 @@ class GraphController(
     fun relation(
         @PathVariable catalogId: String,
         @PathVariable relationId: String,
-    ): ServiceRelation = catalogService.readyGraph(catalogId).relations[relationId]
-        ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Relation '$relationId' was not found")
+        @RequestParam(required = false) revisionId: String?,
+    ): ServiceRelation {
+        access.requireViewer(catalogId)
+        return catalogService.readyGraph(catalogId, revisionId).relations[relationId]
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Relation '$relationId' was not found")
+    }
 
     @GetMapping("/diagnostics")
     fun diagnostics(
         @PathVariable catalogId: String,
         @RequestParam(required = false) severity: DiagnosticSeverity?,
         @RequestParam(required = false) code: String?,
-    ): List<Diagnostic> = catalogService.readyGraph(catalogId).diagnostics.filter {
-        (severity == null || it.severity == severity) &&
-            (code.isNullOrBlank() || it.code == code)
+        @RequestParam(required = false) revisionId: String?,
+    ): List<Diagnostic> {
+        access.requireViewer(catalogId)
+        return catalogService.readyGraph(catalogId, revisionId).diagnostics.filter {
+            (severity == null || it.severity == severity) &&
+                (code.isNullOrBlank() || it.code == code)
+        }
     }
 
     @GetMapping("/graph/export.json", produces = [MediaType.APPLICATION_JSON_VALUE])
@@ -82,6 +95,7 @@ class GraphController(
         @RequestParam(required = false) protocols: String?,
         @RequestParam(defaultValue = "true") includeUnresolved: Boolean,
         @RequestParam(defaultValue = "false") includeSelfLoops: Boolean,
+        @RequestParam(required = false) revisionId: String?,
     ): GraphResponse = graph(
         catalogId,
         root,
@@ -91,6 +105,7 @@ class GraphController(
         includeUnresolved,
         includeSelfLoops,
         null,
+        revisionId,
     )
 
     private fun parseProtocols(value: String?): Set<RelationProtocol> {

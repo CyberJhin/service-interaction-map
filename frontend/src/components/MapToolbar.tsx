@@ -125,7 +125,10 @@ export function MapToolbar(props: MapToolbarProps) {
                   event.preventDefault()
                   chooseRoot(rootOptions[0].id)
                 }
-                if (event.key === 'Escape') setRootOpen(false)
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setRootOpen(false)
+                }
               }}
               placeholder="Начните вводить название…"
             />
@@ -233,7 +236,10 @@ export function MapToolbar(props: MapToolbarProps) {
                   event.preventDefault()
                   showMapNode(mapOptions[0].id)
                 }
-                if (event.key === 'Escape') setMapOpen(false)
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setMapOpen(false)
+                }
               }}
               placeholder="Найти на текущей карте…"
             />

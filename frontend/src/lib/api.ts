@@ -1,14 +1,33 @@
 import type {
   CatalogImportResponse,
   CatalogStatusResponse,
+  CatalogSummary,
+  CatalogMember,
+  CatalogRole,
+  CatalogRevision,
+  CatalogRevisionComparison,
   GraphDirection,
   GraphResponse,
   LayoutMode,
   RelationProtocol,
+  SavedMap,
+  SavedMapMigrationPreview,
+  CreateSavedMapRequest,
+  UpdateSavedMapRequest,
+  SavedMapMember,
+  SavedMapRole,
+  SavedMapVisibility,
   ServiceRelation,
   ServiceDetails,
   ServiceSource,
   ServiceSummary,
+  AuthSession,
+  LocalUser,
+  UserRole,
+  SavedMapVersion,
+  SavedMapAuditEvent,
+  NotificationInbox,
+  UserCatalogAccess,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -16,29 +35,46 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message)
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const csrf = !['GET', 'HEAD', 'OPTIONS'].includes(method) ? readCookie('XSRF-TOKEN') : undefined
   const response = await fetch(path, {
     ...init,
+    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
+      ...(csrf ? { 'X-XSRF-TOKEN': csrf } : {}),
       ...init?.headers,
     },
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
+    if (response.status === 401 && !path.endsWith('/auth/login')) {
+      window.dispatchEvent(new Event('service-map-auth-expired'))
+    }
     throw new ApiError(
       problem?.detail ?? `Запрос завершился с кодом ${response.status}`,
       response.status,
       problem?.code,
+      problem ?? undefined,
     )
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`
+  const value = document.cookie.split(';').map((item) => item.trim())
+    .find((value) => value.startsWith(prefix))
+    ?.slice(prefix.length)
+  return value ? decodeURIComponent(value) : undefined
 }
 
 export interface GraphRequest {
@@ -50,9 +86,43 @@ export interface GraphRequest {
   includeSelfLoops?: boolean
   search?: string
   layout?: LayoutMode
+  revisionId?: string
 }
 
 export const api = {
+  authSession: () => request<AuthSession>('/api/v1/auth/session'),
+
+  setupLocalAccount: (body: { username: string; displayName: string; password: string }) =>
+    request<AuthSession>('/api/v1/auth/setup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  login: (body: { username: string; password: string }) => request<AuthSession>('/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }),
+
+  logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }),
+
+  users: () => request<LocalUser[]>('/api/v1/users'),
+
+  createUser: (body: { username: string; displayName: string; password: string; role: UserRole }) =>
+    request<LocalUser>('/api/v1/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  updateUser: (userId: string, body: { username: string; displayName: string; role: UserRole; enabled: boolean; password?: string }) =>
+    request<LocalUser>(`/api/v1/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  deleteUser: (userId: string) =>
+    request<void>(`/api/v1/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  userCatalogAccess: (userId: string) =>
+    request<UserCatalogAccess[]>(`/api/v1/users/${encodeURIComponent(userId)}/catalog-access`),
+
+  catalogs: () => request<CatalogSummary[]>('/api/v1/catalogs'),
+
   async importCatalog(file: File, name?: string): Promise<CatalogImportResponse> {
     const body = new FormData()
     body.append('file', file)
@@ -63,18 +133,51 @@ export const api = {
   status: (catalogId: string) =>
     request<CatalogStatusResponse>(`/api/v1/catalogs/${catalogId}/status`),
 
-  services: (catalogId: string, query?: string) => {
+  catalogMembers: (catalogId: string) =>
+    request<CatalogMember[]>(`/api/v1/catalogs/${catalogId}/members`),
+
+  catalogMemberCandidates: (catalogId: string) =>
+    request<LocalUser[]>(`/api/v1/catalogs/${catalogId}/members/candidates`),
+
+  setCatalogMember: (catalogId: string, body: { username: string; role: CatalogRole }) =>
+    request<CatalogMember>(`/api/v1/catalogs/${catalogId}/members`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  removeCatalogMember: (catalogId: string, userId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  revisions: (catalogId: string) =>
+    request<CatalogRevision[]>(`/api/v1/catalogs/${catalogId}/revisions`),
+
+  async importRevision(catalogId: string, file: File): Promise<CatalogRevision> {
+    const body = new FormData()
+    body.append('file', file)
+    return request(`/api/v1/catalogs/${catalogId}/revisions`, { method: 'POST', body })
+  },
+
+  compareRevisions: (catalogId: string, from: string, to: string) => {
+    const params = new URLSearchParams({ from, to })
+    return request<CatalogRevisionComparison>(`/api/v1/catalogs/${catalogId}/revisions/compare?${params}`)
+  },
+
+  services: (catalogId: string, query?: string, revisionId?: string) => {
     const params = new URLSearchParams()
     if (query?.trim()) params.set('query', query.trim())
+    if (revisionId) params.set('revisionId', revisionId)
     const suffix = params.size ? `?${params}` : ''
     return request<ServiceSummary[]>(`/api/v1/catalogs/${catalogId}/services${suffix}`)
   },
 
-  service: (catalogId: string, serviceId: string) =>
-    request<ServiceDetails>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}`),
+  service: (catalogId: string, serviceId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceDetails>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}${suffix}`)
+  },
 
-  serviceSource: (catalogId: string, serviceId: string) =>
-    request<ServiceSource>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}/source`),
+  serviceSource: (catalogId: string, serviceId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceSource>(`/api/v1/catalogs/${catalogId}/services/${encodeURIComponent(serviceId)}/source${suffix}`)
+  },
 
   graph: (catalogId: string, graphRequest: GraphRequest, signal?: AbortSignal) => {
     const params = new URLSearchParams({
@@ -86,9 +189,96 @@ export const api = {
       includeSelfLoops: String(graphRequest.includeSelfLoops ?? false),
     })
     if (graphRequest.search?.trim()) params.set('search', graphRequest.search.trim())
+    if (graphRequest.revisionId) params.set('revisionId', graphRequest.revisionId)
     return request<GraphResponse>(`/api/v1/catalogs/${catalogId}/graph?${params}`, { signal })
   },
 
-  relation: (catalogId: string, relationId: string) =>
-    request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}`),
+  relation: (catalogId: string, relationId: string, revisionId?: string) => {
+    const suffix = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : ''
+    return request<ServiceRelation>(`/api/v1/catalogs/${catalogId}/relations/${relationId}${suffix}`)
+  },
+
+  savedMaps: (catalogId: string, query?: string) => {
+    const params = new URLSearchParams()
+    if (query?.trim()) params.set('query', query.trim())
+    const suffix = params.size ? `?${params}` : ''
+    return request<SavedMap[]>(`/api/v1/catalogs/${catalogId}/saved-maps${suffix}`)
+  },
+
+  savedMap: (catalogId: string, savedMapId: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`),
+
+  createSavedMap: (catalogId: string, body: CreateSavedMapRequest) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  updateSavedMap: (catalogId: string, savedMapId: string, body: UpdateSavedMapRequest) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  copySavedMap: (catalogId: string, savedMapId: string, name?: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/copies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name?.trim() || null }),
+    }),
+
+  deleteSavedMap: (catalogId: string, savedMapId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}`, { method: 'DELETE' }),
+
+  savedMapMembers: (catalogId: string, savedMapId: string) =>
+    request<SavedMapMember[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`),
+
+  savedMapMemberCandidates: (catalogId: string, savedMapId: string) =>
+    request<LocalUser[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members/candidates`),
+
+  setSavedMapMember: (catalogId: string, savedMapId: string, body: { username: string; role: SavedMapRole }) =>
+    request<SavedMapMember>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+
+  removeSavedMapMember: (catalogId: string, savedMapId: string, userId: string) =>
+    request<void>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  setSavedMapVisibility: (catalogId: string, savedMapId: string, visibility: SavedMapVisibility, version: number) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/visibility`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visibility, version }),
+    }),
+
+  savedMapHistory: (catalogId: string, savedMapId: string) =>
+    request<SavedMapVersion[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/history`),
+
+  savedMapActivity: (catalogId: string, savedMapId: string) =>
+    request<SavedMapAuditEvent[]>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/activity`),
+
+  restoreSavedMap: (catalogId: string, savedMapId: string, sourceVersion: number, expectedVersion: number) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/restore`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceVersion, expectedVersion }),
+    }),
+
+  notifications: (unreadOnly = false) =>
+    request<NotificationInbox>(`/api/v1/notifications?unreadOnly=${unreadOnly}`),
+
+  markNotificationRead: (notificationId: string) =>
+    request<void>(`/api/v1/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'POST' }),
+
+  markAllNotificationsRead: () => request<void>('/api/v1/notifications/read-all', { method: 'POST' }),
+
+  previewSavedMapMigration: (catalogId: string, savedMapId: string, targetRevisionId?: string) =>
+    request<SavedMapMigrationPreview>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetRevisionId: targetRevisionId ?? null }),
+    }),
+
+  migrateSavedMapCopy: (catalogId: string, savedMapId: string, targetRevisionId?: string, name?: string) =>
+    request<SavedMap>(`/api/v1/catalogs/${catalogId}/saved-maps/${savedMapId}/migration-copies`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetRevisionId: targetRevisionId ?? null, name: name?.trim() || null }),
+    }),
 }

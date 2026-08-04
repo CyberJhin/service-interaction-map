@@ -7,7 +7,7 @@ const archivePath = resolve(
 )
 
 test('renders twenty reciprocal first-depth services as twenty grouped edges', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/catalogs/new')
   await page.locator('input[type=file]').setInputFiles(archivePath)
   await page.getByLabel('Название каталога необязательно').fill('Stress 20 bidirectional')
   await page.getByRole('button', { name: 'Построить карту' }).click()
