@@ -28,7 +28,7 @@ services:
       SERVICE_MAP_SOURCE_STORAGE_DIR: /app/storage
       SERVICE_MAP_LEGACY_DATA_DIR: /app/legacy-data
       SERVICE_MAP_MIGRATE_LEGACY_DATA: "true"
-      SERVICE_MAP_CORS_ALLOWED_ORIGINS: http://localhost:8088
+      SERVICE_MAP_CORS_ALLOWED_ORIGINS: ${SERVICE_MAP_CORS_ALLOWED_ORIGINS:-http://localhost:8088}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     volumes:
       - service-map-file-storage:/app/storage

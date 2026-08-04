@@ -1,77 +1,235 @@
 # Service Interaction Map
 
-Self-hosted application that parses microservice YAML configuration and builds a
-normalized interaction graph. The implementation follows
-[`service-interaction-map-spec/SPEC.md`](service-interaction-map-spec/SPEC.md).
+Веб-приложение для анализа конфигураций микросервисов и построения интерактивной
+карты их взаимодействий. Сервис принимает ZIP-архив с YAML-конфигурациями,
+определяет REST-, Kafka- и RabbitMQ-связи, показывает диагностику и позволяет
+исследовать граф зависимостей без ручного разбора каждого файла.
 
-## Current scope
+![Карта зависимостей двух крупных сервисов](fixtures/dual-large-radial-hubs-preview.png)
 
-Stages 1 through 7 are complete. The backend currently includes safe YAML tree
-parsing, service identity discovery, REST and Spring Cloud Stream extraction,
-explicit diagnostics, target resolution, destination matching, relation
-aggregation, normalized graph construction, filtered BFS graph queries, ZIP
-upload, local persistence, and a documented REST API. The React frontend
-provides catalog upload, URL-driven filters, a React Flow map, service list,
-diagnostics, deterministic radial/ELK layouts, grouped technical details,
-contextual diagnostic actions, persistent alias/binding override editors, and
-PNG, SVG, and normalized JSON export. Production packaging includes a non-root
-backend image, an nginx frontend with API proxy and security headers,
-configurable CORS, JSON logging, health checks, and persistent catalog storage.
-PostgreSQL-backed local accounts provide session authentication,
-administrator-managed users, private saved-map workspaces, and catalog-scoped
-VIEWER, EDITOR and OWNER permissions. Saved maps can remain private or be shared
-with every catalog participant, with optional per-user map roles.
+## Возможности
 
-The OpenAPI contract collector enriches REST relations without changing the
-catalog ZIP format. Administrators configure a global DEV source profile under
-**Администрирование → Источники OpenAPI**, preview and probe generated URLs, and
-inspect immutable collection snapshots in **Журнал сборов**. Production starts a
-background collection after each catalog version is created. REST edges remain
-available while collection is running; opening an edge loads the saved request
-and response DTO contract separately. Ambiguous HTTP methods are shown as
-explicit candidates and may be resolved by a catalog editor.
+- загрузка каталога микросервисов одним ZIP-архивом;
+- извлечение REST-интеграций и Spring Cloud Stream bindings из YAML;
+- определение Kafka, RabbitMQ и messaging-связей, включая внешние системы;
+- радиальное и послойное отображение графа;
+- фильтрация по протоколам, направлению и глубине BFS;
+- поиск, скрытие сервисов и последовательное раскрытие соседей;
+- диагностика неоднозначных, незаполненных и неразрешённых зависимостей;
+- версии каталога и сравнение изменений между загруженными архивами;
+- сохранённые карты с личным и общим доступом;
+- роли `OWNER`, `EDITOR`, `VIEWER`, история изменений и аудит;
+- локальные пользователи и администрирование прав;
+- централизованный сбор OpenAPI/Swagger и отображение DTO для REST-связей;
+- экспорт карты в PNG, SVG и нормализованный JSON;
+- резервное копирование PostgreSQL и файлового хранилища.
 
-## Run tests
+## Технологии
+
+| Компонент | Технологии |
+|---|---|
+| Backend | Kotlin, Java 21, Spring Boot 3, Spring Security, JDBC, Flyway |
+| Frontend | React 19, TypeScript, Vite, React Flow, ELK.js |
+| Хранилище | PostgreSQL 16 и постоянный файловый Docker volume |
+| Тестирование | JUnit 5, Testcontainers, Vitest, Testing Library, Playwright |
+| Запуск | Docker Compose или локальный режим разработки |
+
+## Быстрый запуск через Docker
+
+Это основной и самый простой способ запуска.
+
+### Требования
+
+- Git;
+- Docker Engine 24+ или Docker Desktop;
+- Docker Compose v2 (`docker compose version`);
+- не менее 4 ГБ доступной оперативной памяти на время сборки;
+- около 3 ГБ свободного места для образов, базы данных и загружаемых архивов.
+
+На Windows Docker Desktop должен работать в режиме **Linux containers**.
+
+### 1. Клонирование
 
 ```shell
-./gradlew :backend:test
+git clone <URL-вашего-репозитория>
+cd service-graph
 ```
 
-On Windows:
+### 2. Настройка окружения
+
+Скопируйте пример настроек:
 
 ```powershell
-.\gradlew.bat :backend:test
+Copy-Item .env.example .env
 ```
 
-## Inspect a local catalog as JSON
+Linux/macOS:
+
+```shell
+cp .env.example .env
+```
+
+Для локального ознакомления значения можно оставить без изменений. Перед
+развёртыванием в общей сети обязательно задайте длинный случайный
+`POSTGRES_PASSWORD`.
+
+### 3. Сборка и запуск
+
+```shell
+docker compose up --detach --build
+```
+
+После запуска доступны:
+
+- интерфейс: <http://localhost:8088>;
+- Swagger UI: <http://localhost:8080/swagger-ui.html>;
+- OpenAPI backend: <http://localhost:8080/api-docs>;
+- проверка готовности: <http://localhost:8080/actuator/health/readiness>.
+
+Проверить состояние контейнеров:
+
+```shell
+docker compose ps
+```
+
+При первом открытии приложение перенаправит на `/setup`. Создайте первого
+локального администратора — стандартного логина и пароля в проекте нет. После
+первичной настройки новые аккаунты создаются администратором на странице
+**Пользователи**.
+
+### Остановка
+
+```shell
+docker compose down
+```
+
+Команда сохраняет базу данных и загруженные файлы. Не добавляйте `--volumes`,
+если не хотите безвозвратно удалить данные приложения.
+
+## Первый тестовый каталог
+
+После входа создайте каталог и загрузите файл:
+
+```text
+fixtures/demo-catalog.zip
+```
+
+В нём есть небольшой понятный пример с REST и RabbitMQ. Для проверки большого
+графа с разными протоколами, встречными и межкластерными связями используйте:
+
+```text
+fixtures/rich-cross-cluster-demo.zip
+```
+
+После загрузки выберите ключевой сервис и откройте вкладку **Карта**.
+
+## Обновление запущенной версии
+
+После получения новых изменений из Git:
+
+```shell
+git pull
+docker compose up --detach --build
+```
+
+Flyway автоматически применит новые миграции PostgreSQL. Именованные volumes
+сохранят каталоги, пользователей, карты и загруженные исходники.
+
+## Хранение данных
+
+Docker Compose создаёт два постоянных volume:
+
+- `service-map-postgres-data` — пользователи, каталоги, версии, нормализованный
+  граф, сохранённые карты, права и история;
+- `service-map-file-storage` — исходные ZIP/YAML и сжатые OpenAPI-документы.
+
+Текущие данные не хранятся внутри пересобираемых контейнеров и не пропадают при
+обычном перезапуске или `docker compose down`.
+
+## Резервное копирование
+
+Создать согласованную резервную копию базы данных и файлов:
 
 ```powershell
-.\gradlew.bat :backend:bootRun --args="--service-map.debug-catalog-path=../fixtures/basic-catalog"
+powershell -File scripts/backup.ps1
 ```
 
-The path is resolved relative to the `backend` project working directory.
+Восстановить копию во время остановки пользовательской работы:
 
-## Run the backend API
+```powershell
+powershell -File scripts/restore.ps1 `
+  -BackupDirectory ./backups/service-map-YYYYMMDD-HHMMSS
+```
+
+Скрипты сохраняют контрольные суммы и проверяют целостность файлов перед
+восстановлением.
+
+## Настройка OpenAPI
+
+Администратор настраивает адреса в разделе
+**Администрирование → Источники OpenAPI**. Можно добавить несколько URL-шаблонов
+и определить их fallback-порядок. Каждый шаблон должен содержать маркер
+`{serviceId}`.
+
+Пример:
+
+```text
+https://api.dev.company.local/{serviceId}/v3/api-docs
+```
+
+Важные условия:
+
+1. backend-контейнер должен иметь сетевой и DNS-доступ к целевому адресу;
+2. host или маска домена должны находиться в allowlist профиля;
+3. сертификат внутреннего центра сертификации должен быть доверенным Java
+   truststore внутри backend-образа;
+4. сбор запускается после создания новой версии каталога и не блокирует работу
+   самой карты.
+
+Результаты и ошибки запросов отображаются в разделе **Журнал сборов**.
+
+## Переменные окружения
+
+Основные настройки находятся в `.env`:
+
+| Переменная | Назначение | Значение по умолчанию |
+|---|---|---|
+| `POSTGRES_PASSWORD` | Пароль пользователя PostgreSQL | `service_map` |
+| `SERVICE_MAP_CORS_ALLOWED_ORIGINS` | Разрешённый origin интерфейса | `http://localhost:8088` |
+| `SESSION_COOKIE_SECURE` | Передача session cookie только по HTTPS | `false` |
+
+Для HTTPS-развёртывания установите `SESSION_COOKIE_SECURE=true` и укажите
+фактический HTTPS-origin в `SERVICE_MAP_CORS_ALLOWED_ORIGINS`.
+
+## Локальная разработка
+
+### Требования
+
+- JDK 21;
+- Node.js 24+ и npm;
+- запущенный Docker — только для интеграционных тестов с Testcontainers.
+
+### Backend
+
+Windows:
 
 ```powershell
 .\gradlew.bat :backend:bootRun
 ```
 
-Useful local endpoints:
+Linux/macOS:
 
-- API documentation: `http://localhost:8080/swagger-ui.html`
-- OpenAPI JSON: `http://localhost:8080/api-docs`
-- Health: `http://localhost:8080/actuator/health`
+```shell
+./gradlew :backend:bootRun
+```
 
-Without the production profile, catalog data is stored under
-`./data/catalogs` for lightweight local development and tests. Docker uses
-PostgreSQL for catalogs, revisions, normalized services/relations and saved
-maps. Original ZIP/YAML sources and gzip-compressed, SHA-256-deduplicated
-OpenAPI documents are kept in a separate persistent volume.
+В локальном профиле backend работает на <http://localhost:8080>, использует
+файловое хранилище и отключённую авторизацию. PostgreSQL требуется для
+production-профиля и Docker Compose.
 
-## Run the frontend
+### Frontend
 
-With the backend running on port 8080:
+В отдельном терминале:
 
 ```powershell
 cd frontend
@@ -79,96 +237,78 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` and `/actuator` requests to
-the backend.
+Linux/macOS:
 
-Frontend verification:
+```shell
+cd frontend
+npm install
+npm run dev
+```
+
+Интерфейс разработки откроется на <http://localhost:5173>. Vite проксирует
+`/api` и `/actuator` на backend по адресу `http://localhost:8080`.
+
+## Проверка проекта
+
+Backend:
 
 ```powershell
+.\gradlew.bat :backend:test
+```
+
+Frontend:
+
+```powershell
+cd frontend
 npm.cmd test
+npm.cmd run lint
 npm.cmd run build
+```
+
+End-to-end тесты:
+
+```powershell
+cd frontend
 npm.cmd run e2e
 ```
 
-The Playwright suite starts the backend and frontend automatically, runs in
-Microsoft Edge, and compares radial layouts at 1280×800, 1440×900, and
-1920×1080 with committed visual baselines.
+## Структура репозитория
 
-## Demo catalog with diverse relations
-
-Upload `fixtures/rich-cross-cluster-demo.zip`, select
-`commerce-hub-service` as the key service, and set depth 2. The fixture contains
-two dense service groups, REST/Kafka/RabbitMQ/generic messaging relations,
-reciprocal and cross-cluster links, multi-protocol pairs, and unresolved external
-messaging participants. Its source is reproducible with:
-
-```powershell
-node fixtures/generate-rich-cross-cluster-demo.mjs
+```text
+backend/                         Kotlin/Spring Boot backend
+frontend/                        React/TypeScript frontend
+fixtures/                        тестовые ZIP-каталоги и генераторы
+scripts/                         backup/restore и служебные сценарии
+docs/ADR/                        архитектурные решения
+service-interaction-map-spec/    исходная спецификация продукта
+docker-compose.yml               production-подобный локальный стенд
 ```
 
-## Run with Docker
+## Документация
 
-With Docker Desktop or another Linux Docker Engine running:
+- [Статус реализации](docs/IMPLEMENTATION_STATUS.md)
+- [Архитектурные решения](docs/ADR)
+- [Спецификация сервиса](service-interaction-map-spec/SPEC.md)
 
-```powershell
-docker compose up --build
-```
+## Частые проблемы
 
-Open `http://localhost:8088`. The frontend container proxies `/api` and
-`/actuator` to the backend. Swagger UI remains available directly at
-`http://localhost:8080/swagger-ui.html`.
+### Docker не запущен
 
-On the first opening, the application redirects to `/setup`. Create the first
-administrator there; no default login or password exists. After setup, public
-registration is closed. Administrators create additional local accounts from
-the **Пользователи** page. Any authenticated user can create a catalog and
-becomes its owner. Owners grant access by login on the catalog's **Доступ**
-page: VIEWER can inspect the catalog and keep private saved maps, EDITOR can
-also upload revisions and edit catalog configuration, and OWNER can additionally
-manage members and delete the catalog. Global administrators can access and
-manage every catalog. Existing catalogs and unowned maps are assigned to the
-first administrator during upgrade.
+Ошибка подключения к `dockerDesktopLinuxEngine` означает, что Docker Desktop
+не запущен либо не переключён на Linux containers.
 
-Saved maps have independent access rules. `PRIVATE` maps are visible only to
-their owners and explicitly invited users. `SHARED` maps are visible to every
-participant of the catalog as VIEWER; an explicit map membership may promote a
-user to EDITOR or OWNER. EDITOR can update map state and metadata, OWNER can also
-change visibility, grant access and delete the map. Copying any accessible map
-always creates a new private map owned by the current user.
+### `host ... is outside the allowlist`
 
-Every successful save creates an immutable map version. The **История и аудит**
-dialog shows who changed the map and lets an EDITOR or OWNER restore an older
-snapshot through a new version without rolling back current access rules. A stale
-save returns the expected and actual versions, while the UI keeps local changes and
-offers reload or a private copy. Changes to shared maps create persistent in-app
-notifications for the other catalog participants; read state survives restarts.
+Добавьте фактический host или подходящую доменную маску в allowlist на странице
+источников OpenAPI. Это защита backend от запросов к произвольным адресам.
 
-Authentication uses a server-side session and CSRF protection. For an HTTPS
-deployment set `SESSION_COOKIE_SECURE=true` in the Compose environment. The
-default `false` value is intended only for local HTTP access.
+### `PKIX path building failed`
 
-The first PostgreSQL startup imports former catalogs from `./data` without
-changing or deleting those files. Subsequent starts skip catalogs already in
-the database. PostgreSQL and uploaded source archives use separate named Docker
-volumes. For deployment on a different origin, set
-`SERVICE_MAP_CORS_ALLOWED_ORIGINS` in `docker-compose.yml` or the container
-environment. Multiple origins are comma-separated.
+Java внутри backend-контейнера не доверяет сертификату целевого HTTPS-сервиса.
+Добавьте корневой или промежуточный сертификат вашей организации в truststore
+собираемого backend-образа. Сертификат сайта должен совпадать с DNS-именем в URL.
 
-Stop the stack without deleting catalog data:
+### Порт уже занят
 
-```powershell
-docker compose down
-```
-
-Do not add `-v` unless the database and source archives must be permanently
-deleted. Create a coordinated database/files backup with:
-
-```powershell
-powershell -File scripts/backup.ps1
-```
-
-Restore it during a maintenance window with:
-
-```powershell
-powershell -File scripts/restore.ps1 -BackupDirectory ./backups/service-map-YYYYMMDD-HHMMSS
-```
+Остановите приложение, использующее `8088` или `8080`, либо измените проброс
+портов в `docker-compose.yml`.

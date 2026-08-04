@@ -2,6 +2,7 @@
 **/build/
 .idea/
 *.iml
+.env
 /data/
 /storage/
 /backups/
