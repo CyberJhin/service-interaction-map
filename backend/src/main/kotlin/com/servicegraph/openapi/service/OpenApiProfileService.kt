@@ -91,6 +91,12 @@ class OpenApiProfileService(
 
     fun currentProfile(): OpenApiProfile = find("dev")
 
+    fun effectiveProfile(draft: OpenApiProfileDraftRequest?): OpenApiProfile {
+        requireAdmin()
+        val current = find("dev")
+        return draft?.let { fromDraft(it, current).also(::validate) } ?: current
+    }
+
     private fun fromDraft(draft: OpenApiProfileDraftRequest, current: OpenApiProfile): OpenApiProfile {
         val sources = draft.sources.map { source ->
             OpenApiSource(

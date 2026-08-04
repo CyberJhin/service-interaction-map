@@ -1,16 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, FolderKey, Pencil, Shield, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { FolderKey, Pencil, Shield, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/authState'
 import { api } from '../lib/api'
 import type { CatalogRole, LocalUser, UserRole } from '../types/api'
+import { AdminShell } from '../components/AdminShell'
 
 export function UsersPage() {
   const { session } = useAuth()
-  const [searchParams] = useSearchParams()
-  const requestedReturnTo = searchParams.get('returnTo')
-  const returnTo = requestedReturnTo?.startsWith('/catalogs/') ? requestedReturnTo : '/'
   const queryClient = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<LocalUser | null>(null)
@@ -18,11 +16,7 @@ export function UsersPage() {
   const refreshUsers = () => void queryClient.invalidateQueries({ queryKey: ['users'] })
   if (session?.user?.role !== 'ADMIN') return <Navigate to="/" replace />
 
-  return <main className="users-screen">
-    <header className="users-header">
-      <div><p className="eyebrow">Администрирование</p><h1>Пользователи</h1><p className="muted">Аккаунты, системные полномочия и доступ к каталогам.</p></div>
-      <div className="users-header__actions"><Link className="secondary-button" to={returnTo}><ArrowLeft size={17} />{returnTo === '/' ? 'К каталогам' : 'Вернуться в каталог'}</Link><button className="primary-button" onClick={() => setCreateOpen(true)}><UserPlus size={17} />Добавить</button></div>
-    </header>
+  return <AdminShell title="Пользователи" description="Аккаунты, системные полномочия и доступ к каталогам." actions={<button className="primary-button" onClick={() => setCreateOpen(true)}><UserPlus size={17} />Добавить</button>}>
     <section className="content-card users-content">
       {users.isPending && <div className="empty-state">Загружаем пользователей…</div>}
       {users.isError && <div className="error-banner">{users.error.message}</div>}
@@ -36,7 +30,7 @@ export function UsersPage() {
     </section>
     {createOpen && <CreateUserDialog onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); refreshUsers() }} />}
     {editingUser && <EditUserDialog user={editingUser} currentUserId={session.user.id} onClose={() => setEditingUser(null)} onChanged={() => { refreshUsers() }} onDeleted={() => { setEditingUser(null); refreshUsers() }} />}
-  </main>
+  </AdminShell>
 }
 
 function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {

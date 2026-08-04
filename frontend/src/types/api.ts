@@ -10,6 +10,73 @@ export type SavedMapVisibility = 'PRIVATE' | 'SHARED'
 export type SavedMapRole = 'VIEWER' | 'EDITOR' | 'OWNER'
 export type SavedMapChangeType = 'CREATED' | 'UPDATED' | 'VISIBILITY_CHANGED' | 'RESTORED' | 'IMPORTED'
 export type SavedMapAuditAction = 'CREATED' | 'UPDATED' | 'RESTORED' | 'VISIBILITY_CHANGED' | 'MEMBER_GRANTED' | 'MEMBER_ROLE_CHANGED' | 'MEMBER_REMOVED' | 'DELETED'
+export type OpenApiSourceKind = 'COMMON_GATEWAY' | 'INDIVIDUAL_HOST'
+export type OpenApiRoutingGroup = 'PREFIX' | 'DEFAULT'
+
+export interface OpenApiSource {
+  id: string
+  displayName: string
+  kind: OpenApiSourceKind
+  urlTemplate: string
+  enabled: boolean
+}
+
+export interface OpenApiRoutingRule {
+  group: OpenApiRoutingGroup
+  sourceId: string
+  priority: number
+}
+
+export interface OpenApiProfileDraft {
+  displayName: string
+  active: boolean
+  prefixMatch: string
+  maxParallelRequests: number
+  connectTimeoutMs: number
+  readTimeoutMs: number
+  maxDocumentBytes: number
+  maxRetries: number
+  allowedHosts: string[]
+  sources: OpenApiSource[]
+  routing: OpenApiRoutingRule[]
+}
+
+export interface OpenApiProfile extends OpenApiProfileDraft {
+  id: string
+  version: number
+  updatedAt: string
+}
+
+export interface OpenApiUrlPreview {
+  serviceId: string
+  matchedRule: OpenApiRoutingGroup
+  prefixMatch: string
+  urls: Array<{
+    order: number
+    sourceId: string
+    sourceName: string
+    sourceKind: OpenApiSourceKind
+    url: string
+  }>
+}
+
+export interface OpenApiProbeResult {
+  sourceId: string
+  sourceName: string
+  url: string
+  status: string
+  httpStatus: number | null
+  specificationVersion: string | null
+  operationCount: number | null
+  schemaCount: number | null
+  durationMs: number
+  error: string | null
+}
+
+export interface OpenApiProbe {
+  serviceId: string
+  results: OpenApiProbeResult[]
+}
 
 export interface LocalUser {
   id: string

@@ -109,7 +109,7 @@ export function AppShell({ catalogId, title, actions, context, onBeforeNavigate,
                 </div>
               </section>}
             </div>}
-            {session.user.role === 'ADMIN' && session.user.id !== 'local-development' && <NavLink className="icon-button" to={`/users?returnTo=${encodeURIComponent(returnTo)}`} title="Пользователи"><Shield size={17} /></NavLink>}
+            {session.user.role === 'ADMIN' && session.user.id !== 'local-development' && <NavLink className="icon-button" to={`/admin/users?returnTo=${encodeURIComponent(returnTo)}`} title="Администрирование"><Shield size={17} /></NavLink>}
             <span className="account-chip"><UserRound size={16} /><span><strong>{session.user.displayName}</strong><small>@{session.user.username}</small></span></span>
             {session.user.id !== 'local-development' && <button className="icon-button" title="Выйти" onClick={() => {
               if (onBeforeNavigate?.() === false) return

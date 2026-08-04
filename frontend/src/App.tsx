@@ -12,6 +12,8 @@ const RevisionsPage = lazy(() => import('./pages/RevisionsPage').then((module) =
 const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })))
 const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
+const OpenApiSourcesPage = lazy(() => import('./pages/OpenApiSourcesPage').then((module) => ({ default: module.OpenApiSourcesPage })))
+const OpenApiCollectionsPage = lazy(() => import('./pages/OpenApiCollectionsPage').then((module) => ({ default: module.OpenApiCollectionsPage })))
 
 const router = createBrowserRouter([
   { element: <PublicAuthGate setup />, children: [{ path: '/setup', element: <SetupPage /> }] },
@@ -25,6 +27,9 @@ const router = createBrowserRouter([
     { path: '/catalogs/:catalogId/revisions', element: <RevisionsPage /> },
     { path: '/catalogs/:catalogId/access', element: <CatalogAccessPage /> },
     { path: '/users', element: <UsersPage /> },
+    { path: '/admin/users', element: <UsersPage /> },
+    { path: '/admin/openapi-sources', element: <OpenApiSourcesPage /> },
+    { path: '/admin/openapi-collections', element: <OpenApiCollectionsPage /> },
   ] },
   { path: '*', element: <Navigate to="/" replace /> },
 ])

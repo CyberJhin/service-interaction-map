@@ -153,6 +153,28 @@ class LocalAccountSecurityIntegrationTest {
             status { isForbidden() }
             jsonPath("$.code") { value("ACCESS_DENIED") }
         }
+        val openApiProfileResponse = mockMvc.get("/api/v1/admin/openapi/profile") {
+            with(reuseSession(adminSession))
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.displayName") { value("DEV") }
+        }.andReturn()
+        val openApiProfile = json(openApiProfileResponse.response.contentAsString)
+            .deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+            .apply { remove(listOf("id", "version", "updatedAt")) }
+        val openApiUpdate = objectMapper.createObjectNode().apply {
+            put("expectedVersion", 1)
+            set<JsonNode>("profile", openApiProfile)
+        }
+        mockMvc.put("/api/v1/admin/openapi/profile") {
+            with(reuseSession(analystSession))
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = openApiUpdate.toString()
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("ACCESS_DENIED") }
+        }
         mockMvc.get("/api/v1/catalogs") { with(reuseSession(analystSession)) }.andExpect {
             status { isOk() }
             jsonPath("$.length()") { value(0) }

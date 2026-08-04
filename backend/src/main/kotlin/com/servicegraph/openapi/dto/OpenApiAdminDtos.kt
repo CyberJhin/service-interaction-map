@@ -95,6 +95,24 @@ data class OpenApiUrlPreviewItemResponse(
     val url: String,
 )
 
+data class OpenApiProbeResponse(
+    val serviceId: String,
+    val results: List<OpenApiProbeResultResponse>,
+)
+
+data class OpenApiProbeResultResponse(
+    val sourceId: String,
+    val sourceName: String,
+    val url: String,
+    val status: String,
+    val httpStatus: Int? = null,
+    val specificationVersion: String? = null,
+    val operationCount: Int? = null,
+    val schemaCount: Int? = null,
+    val durationMs: Long,
+    val error: String? = null,
+)
+
 fun OpenApiProfile.toResponse() = OpenApiProfileResponse(
     id = id,
     displayName = displayName,

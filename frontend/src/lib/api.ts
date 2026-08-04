@@ -28,6 +28,10 @@ import type {
   SavedMapAuditEvent,
   NotificationInbox,
   UserCatalogAccess,
+  OpenApiProfile,
+  OpenApiProfileDraft,
+  OpenApiUrlPreview,
+  OpenApiProbe,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -120,6 +124,23 @@ export const api = {
 
   userCatalogAccess: (userId: string) =>
     request<UserCatalogAccess[]>(`/api/v1/users/${encodeURIComponent(userId)}/catalog-access`),
+
+  openApiProfile: () => request<OpenApiProfile>('/api/v1/admin/openapi/profile'),
+
+  updateOpenApiProfile: (expectedVersion: number, profile: OpenApiProfileDraft) =>
+    request<OpenApiProfile>('/api/v1/admin/openapi/profile', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersion, profile }),
+    }),
+
+  previewOpenApiProfile: (serviceId: string, profile?: OpenApiProfileDraft) =>
+    request<OpenApiUrlPreview>('/api/v1/admin/openapi/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceId, profile }),
+    }),
+
+  probeOpenApiProfile: (serviceId: string, profile?: OpenApiProfileDraft) =>
+    request<OpenApiProbe>('/api/v1/admin/openapi/probe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceId, profile }),
+    }),
 
   catalogs: () => request<CatalogSummary[]>('/api/v1/catalogs'),
 
