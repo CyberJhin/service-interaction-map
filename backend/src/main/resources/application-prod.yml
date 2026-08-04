@@ -1,4 +1,6 @@
 service-map:
+  openapi:
+    auto-collect: ${SERVICE_MAP_OPENAPI_AUTO_COLLECT:true}
   persistence: postgres
   security:
     enabled: true

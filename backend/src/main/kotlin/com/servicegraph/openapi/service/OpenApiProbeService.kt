@@ -1,6 +1,6 @@
 package com.servicegraph.openapi.service
 
-import com.servicegraph.openapi.client.OpenApiHttpClient
+import com.servicegraph.openapi.client.OpenApiDocumentFetcher
 import com.servicegraph.openapi.dto.OpenApiProbeResponse
 import com.servicegraph.openapi.dto.OpenApiProbeResultResponse
 import com.servicegraph.openapi.dto.PreviewOpenApiProfileRequest
@@ -11,7 +11,7 @@ import java.net.URI
 @Service
 class OpenApiProbeService(
     private val profiles: OpenApiProfileService,
-    private val http: OpenApiHttpClient,
+    private val http: OpenApiDocumentFetcher,
     private val inspector: OpenApiDocumentInspector,
 ) {
     fun probe(request: PreviewOpenApiProfileRequest): OpenApiProbeResponse {

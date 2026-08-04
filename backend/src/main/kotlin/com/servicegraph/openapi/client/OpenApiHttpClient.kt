@@ -17,11 +17,15 @@ data class OpenApiHttpResponse(
     val durationMs: Long,
 )
 
+fun interface OpenApiDocumentFetcher {
+    fun fetch(uri: URI, profile: OpenApiProfile): OpenApiHttpResponse
+}
+
 @Component
 class OpenApiHttpClient(
     private val urlPolicy: OpenApiUrlPolicy,
-) {
-    fun fetch(uri: URI, profile: OpenApiProfile): OpenApiHttpResponse {
+) : OpenApiDocumentFetcher {
+    override fun fetch(uri: URI, profile: OpenApiProfile): OpenApiHttpResponse {
         val client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(profile.connectTimeoutMs.toLong()))
             .followRedirects(HttpClient.Redirect.NEVER)

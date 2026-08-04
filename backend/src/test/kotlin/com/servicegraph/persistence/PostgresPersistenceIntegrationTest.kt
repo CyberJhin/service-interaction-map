@@ -6,6 +6,14 @@ import com.servicegraph.catalog.repository.CatalogRepository
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.support.migration.LegacyFileMigrationRunner
 import com.servicegraph.openapi.repository.OpenApiProfileRepository
+import com.servicegraph.openapi.repository.OpenApiCollectionRepository
+import com.servicegraph.openapi.model.OpenApiCollection
+import com.servicegraph.openapi.model.OpenApiCollectionCounts
+import com.servicegraph.openapi.model.OpenApiCollectionStatus
+import com.servicegraph.openapi.model.OpenApiCollectionTrigger
+import com.servicegraph.openapi.model.OpenApiDocument
+import com.servicegraph.openapi.model.OpenApiOperation
+import com.servicegraph.openapi.model.OpenApiSchema
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
@@ -28,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -48,6 +57,62 @@ class PostgresPersistenceIntegrationTest {
     @Autowired lateinit var savedMapRepository: SavedMapRepository
     @Autowired lateinit var migrationRunner: LegacyFileMigrationRunner
     @Autowired lateinit var openApiProfiles: OpenApiProfileRepository
+    @Autowired lateinit var openApiCollections: OpenApiCollectionRepository
+
+    @Test
+    fun `OpenAPI collection documents and parsed contracts survive PostgreSQL round trip`() {
+        val uploaded = upload(catalogZip())
+        val catalogId = uploaded["catalogId"].asText()
+        val revisionId = uploaded["revisionId"].asText()
+        val now = Instant.now()
+        val collection = OpenApiCollection(
+            id = "openapi-collection-${UUID.randomUUID()}",
+            catalogId = catalogId,
+            catalogRevisionId = revisionId,
+            number = openApiCollections.nextCollectionNumber(catalogId, revisionId),
+            status = OpenApiCollectionStatus.QUEUED,
+            trigger = OpenApiCollectionTrigger.MANUAL,
+            requestedById = null,
+            requestedByName = "integration-test",
+            settingsSnapshot = requireNotNull(openApiProfiles.find()),
+            counts = OpenApiCollectionCounts(total = 2),
+            createdAt = now,
+        )
+        openApiCollections.create(collection, listOf("orders-service", "billing-service"))
+
+        val documentHash = "a".repeat(64)
+        check(openApiCollections.saveDocument(OpenApiDocument(
+            hash = documentHash,
+            storageKey = "documents/aa/$documentHash.openapi.gz",
+            specificationVersion = "3.0.3",
+            originalContentType = "application/json",
+            compressedSizeBytes = 120,
+            uncompressedSizeBytes = 512,
+            createdAt = now,
+        )))
+        val operation = OpenApiOperation(
+            id = "openapi-operation-${UUID.randomUUID()}",
+            documentHash = documentHash,
+            httpMethod = "GET",
+            path = "/orders/{id}",
+            normalizedPath = "/orders/{}",
+            operationId = "getOrder",
+            summary = "Get order",
+            description = null,
+            deprecated = false,
+            parameters = objectMapper.createArrayNode(),
+            requestBody = null,
+            responses = objectMapper.readTree("""{"200":{"description":"ok"}}"""),
+        )
+        val schema = OpenApiSchema(documentHash, "OrderDto", objectMapper.readTree("""{"type":"object"}"""))
+        openApiCollections.saveContract(documentHash, listOf(operation), listOf(schema))
+
+        check(openApiCollections.find(collection.id)?.catalogRevisionId == revisionId)
+        check(openApiCollections.serviceResults(collection.id).map { it.serviceId } == listOf("billing-service", "orders-service"))
+        check(openApiCollections.findDocument(documentHash)?.storageKey?.endsWith(".openapi.gz") == true)
+        check(openApiCollections.operations(documentHash).single().operationId == "getOrder")
+        check(openApiCollections.schemas(documentHash).single().name == "OrderDto")
+    }
 
     @Test
     fun `OpenAPI profile sources routing and allowlist survive PostgreSQL round trip`() {

@@ -1,5 +1,8 @@
 service-map:
   data-dir: ./build/test-data
+  openapi:
+    auto-collect: false
+    storage-dir: ./build/test-openapi-storage
 
 logging:
   level:

@@ -15,6 +15,9 @@ service-map:
   debug-catalog-path: ${SERVICE_MAP_DEBUG_CATALOG_PATH:}
   data-dir: ${SERVICE_MAP_DATA_DIR:./data}
   source-storage-dir: ${SERVICE_MAP_SOURCE_STORAGE_DIR:./storage}
+  openapi:
+    auto-collect: ${SERVICE_MAP_OPENAPI_AUTO_COLLECT:false}
+    storage-dir: ${SERVICE_MAP_OPENAPI_STORAGE_DIR:./storage/openapi}
   legacy-data-dir: ${SERVICE_MAP_LEGACY_DATA_DIR:./data}
   migrate-legacy-data: ${SERVICE_MAP_MIGRATE_LEGACY_DATA:true}
   cors:

@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
+import com.servicegraph.openapi.service.OpenApiCollectionCoordinator
 
 @Service
 class CatalogRevisionService(
@@ -28,6 +29,7 @@ class CatalogRevisionService(
     private val zipExtractor: SafeZipExtractor,
     private val parsingService: CatalogParsingService,
     private val graphBuildService: GraphBuildService,
+    private val openApiCollections: OpenApiCollectionCoordinator,
 ) {
     fun list(catalogId: String): List<CatalogRevision> = repository.listRevisions(catalogId)
 
@@ -85,6 +87,7 @@ class CatalogRevisionService(
                 sourceHash = hash,
             )
             repository.saveRevision(revision, source)
+            openApiCollections.startAutomatic(revision)
             return repository.listRevisions(catalogId).first { it.id == revisionId }
         } finally {
             zipExtractor.cleanup(workDirectory)

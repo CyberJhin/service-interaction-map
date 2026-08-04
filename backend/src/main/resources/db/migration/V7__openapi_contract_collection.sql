@@ -47,7 +47,7 @@ CREATE TABLE openapi_document (
 );
 
 CREATE TABLE openapi_collection (
-    id VARCHAR(48) PRIMARY KEY,
+    id VARCHAR(64) PRIMARY KEY,
     catalog_id VARCHAR(44) NOT NULL REFERENCES catalog(id) ON DELETE CASCADE,
     catalog_revision_id VARCHAR(45) NOT NULL REFERENCES catalog_revision(id) ON DELETE CASCADE,
     collection_number INTEGER NOT NULL CHECK (collection_number >= 1),
@@ -71,8 +71,8 @@ CREATE TABLE openapi_collection (
 );
 
 CREATE TABLE openapi_service_result (
-    id VARCHAR(48) PRIMARY KEY,
-    collection_id VARCHAR(48) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
+    id VARCHAR(64) PRIMARY KEY,
+    collection_id VARCHAR(64) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
     service_id TEXT NOT NULL,
     status VARCHAR(24) NOT NULL CHECK (status IN ('QUEUED', 'RUNNING', 'SUCCESS', 'NOT_FOUND', 'AUTH_ERROR', 'UNAVAILABLE', 'INVALID_DOCUMENT', 'CANCELLED', 'FAILED')),
     attempts JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -98,7 +98,7 @@ CREATE TABLE openapi_service_strategy (
 );
 
 CREATE TABLE openapi_operation (
-    id VARCHAR(48) PRIMARY KEY,
+    id VARCHAR(64) PRIMARY KEY,
     document_hash CHAR(64) NOT NULL REFERENCES openapi_document(document_hash) ON DELETE CASCADE,
     http_method VARCHAR(10) NOT NULL,
     path TEXT NOT NULL,
@@ -121,8 +121,8 @@ CREATE TABLE openapi_schema (
 );
 
 CREATE TABLE openapi_relation_match (
-    id VARCHAR(48) PRIMARY KEY,
-    collection_id VARCHAR(48) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
+    id VARCHAR(64) PRIMARY KEY,
+    collection_id VARCHAR(64) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
     catalog_revision_id VARCHAR(45) NOT NULL REFERENCES catalog_revision(id) ON DELETE CASCADE,
     relation_id TEXT NOT NULL,
     rest_detail_key TEXT NOT NULL,
@@ -131,17 +131,17 @@ CREATE TABLE openapi_relation_match (
     normalized_path TEXT NOT NULL,
     match_status VARCHAR(32) NOT NULL CHECK (match_status IN ('MATCHED', 'AMBIGUOUS_HTTP_METHOD', 'PATH_NOT_FOUND', 'DOCUMENT_UNAVAILABLE', 'MANUALLY_RESOLVED')),
     candidate_operation_ids TEXT[] NOT NULL DEFAULT '{}',
-    selected_operation_id VARCHAR(48) REFERENCES openapi_operation(id) ON DELETE SET NULL,
+    selected_operation_id VARCHAR(64) REFERENCES openapi_operation(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT uq_openapi_relation_match UNIQUE (collection_id, relation_id, rest_detail_key)
 );
 
 CREATE TABLE openapi_operation_override (
     catalog_revision_id VARCHAR(45) NOT NULL REFERENCES catalog_revision(id) ON DELETE CASCADE,
-    collection_id VARCHAR(48) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
+    collection_id VARCHAR(64) NOT NULL REFERENCES openapi_collection(id) ON DELETE CASCADE,
     relation_id TEXT NOT NULL,
     rest_detail_key TEXT NOT NULL,
-    selected_operation_id VARCHAR(48) NOT NULL REFERENCES openapi_operation(id),
+    selected_operation_id VARCHAR(64) NOT NULL REFERENCES openapi_operation(id),
     updated_by_id VARCHAR(41) REFERENCES app_user(id) ON DELETE SET NULL,
     updated_by_name VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
@@ -150,10 +150,10 @@ CREATE TABLE openapi_operation_override (
 );
 
 CREATE TABLE openapi_audit_event (
-    id VARCHAR(48) PRIMARY KEY,
+    id VARCHAR(64) PRIMARY KEY,
     action VARCHAR(40) NOT NULL,
     profile_id VARCHAR(32),
-    collection_id VARCHAR(48) REFERENCES openapi_collection(id) ON DELETE SET NULL,
+    collection_id VARCHAR(64) REFERENCES openapi_collection(id) ON DELETE SET NULL,
     catalog_id VARCHAR(44) REFERENCES catalog(id) ON DELETE SET NULL,
     actor_id VARCHAR(41) REFERENCES app_user(id) ON DELETE SET NULL,
     actor_name VARCHAR(255) NOT NULL,

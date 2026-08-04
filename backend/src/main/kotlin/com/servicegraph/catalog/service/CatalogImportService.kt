@@ -19,6 +19,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.security.MessageDigest
+import com.servicegraph.openapi.service.OpenApiCollectionCoordinator
 
 @Service
 class CatalogImportService(
@@ -26,6 +27,7 @@ class CatalogImportService(
     private val zipExtractor: SafeZipExtractor,
     private val parsingService: CatalogParsingService,
     private val graphBuildService: GraphBuildService,
+    private val openApiCollections: OpenApiCollectionCoordinator,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -86,6 +88,7 @@ class CatalogImportService(
                 graph = graph,
             )
             repository.saveRevision(record, sourceBytes)
+            openApiCollections.startAutomatic(record)
             log.info(
                 "Catalog {} imported in {} ms: services={}, relations={}, diagnostics={}",
                 catalogId,

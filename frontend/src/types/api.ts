@@ -78,6 +78,56 @@ export interface OpenApiProbe {
   results: OpenApiProbeResult[]
 }
 
+export type OpenApiCollectionStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'FAILED'
+export type OpenApiServiceResultStatus = 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'NOT_FOUND' | 'AUTH_ERROR' | 'UNAVAILABLE' | 'INVALID_DOCUMENT' | 'CANCELLED' | 'FAILED'
+
+export interface OpenApiCollection {
+  id: string
+  catalogId: string
+  catalogRevisionId: string
+  number: number
+  status: OpenApiCollectionStatus
+  trigger: 'CATALOG_IMPORT' | 'MANUAL' | 'RETRY_ERRORS'
+  requestedByName: string
+  profileName: string
+  profileVersion: number
+  counts: { total: number; processed: number; success: number; missing: number; authError: number; unavailable: number; invalid: number }
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  failureDetail: string | null
+}
+
+export interface OpenApiFetchAttempt {
+  sourceId: string
+  sourceKind: OpenApiSourceKind
+  url: string
+  status: string
+  httpStatus: number | null
+  durationMs: number
+  errorCode: string | null
+  errorDetail: string | null
+}
+
+export interface OpenApiServiceResult {
+  serviceId: string
+  status: OpenApiServiceResultStatus
+  attempts: OpenApiFetchAttempt[]
+  usedSourceId: string | null
+  documentHash: string | null
+  errorCode: string | null
+  errorDetail: string | null
+  operationCount: number
+  schemaCount: number
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export interface OpenApiCollectionDetails {
+  collection: OpenApiCollection
+  services: OpenApiServiceResult[]
+}
+
 export interface LocalUser {
   id: string
   username: string

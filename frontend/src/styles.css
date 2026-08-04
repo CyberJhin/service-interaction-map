@@ -1478,6 +1478,40 @@ h2 { margin-bottom: 6px; font-size: 18px; }
 .openapi-probe-result strong, .openapi-probe-result span, .openapi-probe-result small { display: block; }
 .openapi-probe-result span { margin-top: 3px; font-size: 11px; }
 .openapi-probe-result small { margin-top: 4px; overflow-wrap: anywhere; color: #667085; font-size: 9px; }
+.admin-catalog-select { min-width: 220px; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; color: var(--text); font: inherit; font-size: 12px; }
+.openapi-journal-grid { display: grid; grid-template-columns: minmax(360px, .75fr) minmax(520px, 1.25fr); gap: 18px; align-items: start; }
+.openapi-collection-list { padding: 8px; max-height: calc(100vh - 230px); overflow: auto; }
+.openapi-collection-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 18px; align-items: center; gap: 10px; width: 100%; padding: 13px; border: 0; border-bottom: 1px solid var(--border); border-radius: 9px; color: var(--text); background: transparent; text-align: left; cursor: pointer; }
+.openapi-collection-row:hover, .openapi-collection-row.is-selected { background: #f7f5ff; }
+.openapi-collection-row strong, .openapi-collection-row span, .openapi-collection-row small { display: block; }
+.openapi-collection-row strong { font-size: 11px; overflow-wrap: anywhere; }
+.openapi-collection-row span { margin-top: 4px; color: #475467; font-size: 10px; }
+.openapi-collection-row small { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.collection-status-dot { display: block; width: 9px; height: 9px; border-radius: 50%; background: #98a2b3; box-shadow: 0 0 0 3px #f2f4f7; }
+.collection-status-dot--completed, .collection-status-dot--success { background: #12b76a; box-shadow: 0 0 0 3px #d1fadf; }
+.collection-status-dot--running { background: #2e90fa; box-shadow: 0 0 0 3px #d1e9ff; animation: statusPulse 1.4s infinite; }
+.collection-status-dot--queued, .collection-status-dot--cancel_requested { background: #f79009; box-shadow: 0 0 0 3px #fef0c7; }
+.collection-status-dot--completed_with_errors, .collection-status-dot--auth_error, .collection-status-dot--unavailable, .collection-status-dot--invalid_document, .collection-status-dot--not_found { background: #f79009; box-shadow: 0 0 0 3px #fef0c7; }
+.collection-status-dot--failed, .collection-status-dot--cancelled { background: #f04438; box-shadow: 0 0 0 3px #fee4e2; }
+.openapi-collection-details { min-height: 320px; }
+.openapi-detail-actions { display: flex; gap: 8px; }
+.openapi-collection-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+.openapi-collection-stats > div { padding: 10px; border-radius: 9px; background: #f7f8fa; }
+.openapi-collection-stats strong, .openapi-collection-stats span { display: block; }
+.openapi-collection-stats strong { font-size: 18px; }
+.openapi-collection-stats span { margin-top: 2px; color: var(--muted); font-size: 9px; }
+.openapi-service-results { display: grid; max-height: calc(100vh - 430px); overflow: auto; border-top: 1px solid var(--border); }
+.openapi-service-results details { border-bottom: 1px solid var(--border); }
+.openapi-service-results summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) 16px; gap: 10px; align-items: center; padding: 11px 4px; list-style: none; cursor: pointer; }
+.openapi-service-results summary::-webkit-details-marker { display: none; }
+.openapi-service-results summary strong, .openapi-service-results summary small { display: block; }
+.openapi-service-results summary strong { font-size: 11px; }
+.openapi-service-results summary small { margin-top: 3px; color: var(--muted); font-size: 9px; }
+.openapi-service-results details[open] summary > svg { transform: rotate(90deg); }
+.openapi-attempts { display: grid; gap: 7px; padding: 0 4px 12px 26px; }
+.openapi-attempts > div { display: grid; gap: 3px; padding: 9px; border-radius: 8px; background: #f7f8fa; font-size: 9px; }
+.openapi-attempts code { overflow-wrap: anywhere; color: #475467; }
+.openapi-attempts span, .openapi-attempts small { color: var(--muted); }
 .users-content { padding: 8px 24px; }
 .users-list { display: grid; }
 .user-row { display: grid; grid-template-columns: 44px minmax(180px, 1fr) auto auto auto; align-items: center; gap: 14px; min-height: 76px; border-bottom: 1px solid var(--border); }

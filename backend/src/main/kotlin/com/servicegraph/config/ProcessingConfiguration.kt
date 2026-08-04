@@ -6,9 +6,21 @@ import com.servicegraph.parsing.archive.SafeZipExtractor
 import com.servicegraph.parsing.service.CatalogParsingService
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.task.TaskExecutor
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 @Configuration
 class ProcessingConfiguration {
+    @Bean("openApiCollectionTaskExecutor")
+    fun openApiCollectionTaskExecutor(): TaskExecutor = ThreadPoolTaskExecutor().apply {
+        corePoolSize = 1
+        maxPoolSize = 4
+        queueCapacity = 100
+        setThreadNamePrefix("openapi-collection-")
+        setWaitForTasksToCompleteOnShutdown(false)
+        initialize()
+    }
+
     @Bean
     fun safeZipExtractor() = SafeZipExtractor()
 

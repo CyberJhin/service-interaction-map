@@ -32,6 +32,8 @@ import type {
   OpenApiProfileDraft,
   OpenApiUrlPreview,
   OpenApiProbe,
+  OpenApiCollection,
+  OpenApiCollectionDetails,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -141,6 +143,28 @@ export const api = {
     request<OpenApiProbe>('/api/v1/admin/openapi/probe', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceId, profile }),
     }),
+
+  openApiCollections: (catalogId?: string, revisionId?: string) => {
+    const params = new URLSearchParams()
+    if (catalogId) params.set('catalogId', catalogId)
+    if (revisionId) params.set('revisionId', revisionId)
+    return request<OpenApiCollection[]>(`/api/v1/admin/openapi/collections${params.size ? `?${params}` : ''}`)
+  },
+
+  openApiCollection: (collectionId: string) =>
+    request<OpenApiCollectionDetails>(`/api/v1/admin/openapi/collections/${encodeURIComponent(collectionId)}`),
+
+  startOpenApiCollection: (catalogId: string, revisionId?: string) => {
+    const params = new URLSearchParams({ catalogId })
+    if (revisionId) params.set('revisionId', revisionId)
+    return request<OpenApiCollection>(`/api/v1/admin/openapi/collections?${params}`, { method: 'POST' })
+  },
+
+  retryOpenApiCollectionErrors: (collectionId: string) =>
+    request<OpenApiCollection>(`/api/v1/admin/openapi/collections/${encodeURIComponent(collectionId)}/retry-errors`, { method: 'POST' }),
+
+  cancelOpenApiCollection: (collectionId: string) =>
+    request<void>(`/api/v1/admin/openapi/collections/${encodeURIComponent(collectionId)}/cancel`, { method: 'POST' }),
 
   catalogs: () => request<CatalogSummary[]>('/api/v1/catalogs'),
 
