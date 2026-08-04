@@ -28,6 +28,7 @@ data class EndpointTemplate(
     val propertyName: String,
     val rawValue: String,
     val source: SourceRef,
+    val resolvedValue: String? = null,
 )
 
 data class RawRestIntegration(

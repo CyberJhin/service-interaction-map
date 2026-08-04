@@ -36,6 +36,7 @@ class OpenApiRelationMatcher(
                         targetServiceId = relation.targetServiceId,
                         baseUrl = detail.baseUrlRaw,
                         rawPath = endpoint.rawValue,
+                        pathForMatching = endpoint.resolvedValue ?: endpoint.rawValue,
                     )
                 }
             }
@@ -55,8 +56,9 @@ class OpenApiRelationMatcher(
         targetServiceId: String,
         baseUrl: String,
         rawPath: String,
+        pathForMatching: String = rawPath,
     ): OpenApiRelationMatch {
-        val normalized = normalizeRequestPath(baseUrl, rawPath)
+        val normalized = normalizeRequestPath(baseUrl, pathForMatching)
         val result = repository.serviceResult(collectionId, targetServiceId)
         val operations = result?.documentHash?.takeIf { result.status == OpenApiServiceResultStatus.SUCCESS }
             ?.let(repository::operations).orEmpty()

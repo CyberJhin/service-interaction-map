@@ -30,17 +30,7 @@ class RestIntegrationExtractor(
             ?: return null
         val ownerId = config.identity.canonicalId
         val basePath = "integration.$integrationKey"
-        val endpoints = node.properties().asSequence()
-            .filter { (name, value) ->
-                name != baseUrlKey && value.isValueNode && !value.isNull && looksLikeEndpoint(value.asText())
-            }
-            .map { (name, value) ->
-                EndpointTemplate(
-                    propertyName = name,
-                    rawValue = value.asText(),
-                    source = source(config, "$basePath.$name"),
-                )
-            }.toList()
+        val endpoints = collectEndpoints(config, node, basePath, baseUrlKey)
 
         return RawRestIntegration(
             ownerServiceId = ownerId,
@@ -51,11 +41,67 @@ class RestIntegrationExtractor(
         )
     }
 
-    private fun looksLikeEndpoint(value: String): Boolean =
+    private fun collectEndpoints(
+        config: ParsedServiceConfig,
+        root: JsonNode,
+        basePath: String,
+        rootBaseUrlKey: String,
+    ): List<EndpointTemplate> {
+        val scalarValues = linkedMapOf<String, String>()
+        fun visit(node: JsonNode, relativePath: String) {
+            if (!node.isObject) return
+            node.properties().forEach { (name, value) ->
+                val propertyPath = relativePath.takeIf(String::isNotEmpty)?.let { "$it.$name" } ?: name
+                when {
+                    value.isObject -> visit(value, propertyPath)
+                    value.isValueNode && !value.isNull -> scalarValues[propertyPath] = value.asText()
+                }
+            }
+        }
+        visit(root, "")
+        val integrationKey = basePath.removePrefix("integration.")
+        return scalarValues.mapNotNull { (propertyPath, rawValue) ->
+            val leafName = propertyPath.substringAfterLast('.')
+            if (propertyPath == rootBaseUrlKey || isBaseUrl(leafName) || !looksLikeEndpoint(leafName, rawValue)) return@mapNotNull null
+            EndpointTemplate(
+                propertyName = propertyPath,
+                rawValue = rawValue,
+                source = source(config, "$basePath.$propertyPath"),
+                resolvedValue = resolveLocalReferences(rawValue, integrationKey, scalarValues),
+            )
+        }
+    }
+
+    private fun resolveLocalReferences(value: String, integrationKey: String, scalarValues: Map<String, String>): String {
+        val prefix = "integration.$integrationKey."
+        var resolved = value
+        repeat(8) {
+            var changed = false
+            resolved = placeholder.replace(resolved) { match ->
+                val reference = match.groupValues[1]
+                val replacement = reference.removePrefix(prefix).takeIf { reference.startsWith(prefix) }?.let(scalarValues::get)
+                if (replacement != null) {
+                    changed = true
+                    replacement
+                } else match.value
+            }
+            if (!changed) return resolved
+        }
+        return resolved
+    }
+
+    private fun isBaseUrl(propertyName: String) = propertyName.equals("base-url", true) || propertyName.equals("baseUrl", true)
+
+    private fun looksLikeEndpoint(propertyName: String, value: String): Boolean =
         value.startsWith("http://") ||
             value.startsWith("https://") ||
             value.contains("\${integration.") ||
-            value.startsWith("/")
+            value.startsWith("/") ||
+            (value.startsWith("\${") && propertyName.lowercase().let { it.endsWith("url") || it.endsWith("uri") })
+
+    companion object {
+        private val placeholder = Regex("\\$\\{([^}]+)}")
+    }
 
     private fun source(config: ParsedServiceConfig, yamlPath: String) = SourceRef(
         serviceId = config.identity.canonicalId,
