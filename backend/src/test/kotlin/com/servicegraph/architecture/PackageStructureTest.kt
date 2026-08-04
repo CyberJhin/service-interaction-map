@@ -16,6 +16,7 @@ class PackageStructureTest {
         "catalog",
         "config",
         "identity",
+        "openapi",
         "parsing",
         "support",
         "web",
