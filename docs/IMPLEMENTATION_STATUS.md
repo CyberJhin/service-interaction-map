@@ -343,7 +343,7 @@ Collaboration verification on 2026-08-01:
 
 ## Stage 14: centralized OpenAPI contracts
 
-- [x] A global, ADMIN-only DEV profile configures common and individual URL templates.
+- [x] A global, ADMIN-only DEV profile configures common, individual and dynamically added custom URL templates.
 - [x] Case-insensitive `ch-` routing, fallback, retries and remembered successful sources.
 - [x] Backend preview/probe validates templates without exposing browser network access.
 - [x] Catalog version creation starts bounded asynchronous collection in production.
@@ -354,13 +354,15 @@ Collaboration verification on 2026-08-01:
 - [x] REST paths are normalized and matched only against the target service document.
 - [x] Multiple methods stay explicitly ambiguous and an editor can store a snapshot-scoped override.
 - [x] DTO, status code, content type and parameter details load lazily in the REST side panel.
+- [x] Nested integration endpoint groups and chained local `base-url` placeholders are extracted and normalized.
+- [x] Complex DTO are rendered in a wider collapsible schema explorer with required/type/enum/composition markers.
 - [x] HTTP(S) allowlists, redirect revalidation, DNS/IP checks, timeouts and response limits protect fetches.
 
-OpenAPI contract verification on 2026-08-04:
+OpenAPI contract verification on 2026-08-04 (latest follow-up):
 
-- backend: 88 tests in 23 suites passed, including PostgreSQL 16 persistence and a
+- backend: 89 tests passed, including PostgreSQL 16 persistence and a
   bounded 100-service collection with one deduplicated physical document;
-- frontend: 66 tests in 21 files passed; ESLint and production TypeScript/Vite build passed;
+- frontend: 67 tests in 21 files passed; ESLint and production TypeScript/Vite build passed;
 - manual isolated-Docker regression verified non-blocking catalog import, `REST · N`
   edge labels, collection journal error states and the unavailable-contract side panel;
 - production Compose images rebuilt successfully and the application health checks passed.

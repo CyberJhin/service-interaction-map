@@ -62,7 +62,7 @@ export function DetailsPanel({
   const edgeTitle = edges?.length ? relationGroupTitle(edges) : ''
 
   return (
-    <aside className="details-panel" aria-label="Детали выбранного элемента">
+    <aside className={`details-panel${edges ? ' details-panel--relation' : ''}`} aria-label="Детали выбранного элемента">
       <button className="icon-button details-panel__close" onClick={onClose} aria-label="Закрыть детали">
         <X size={18} />
       </button>
@@ -213,21 +213,28 @@ function OperationContract({ contract }: { contract: NonNullable<OpenApiRestCont
     <div className="operation-title"><MethodBadge method={contract.operation.method} /><div><strong>{contract.operation.path}</strong><small>{contract.operation.summary ?? contract.operation.operationId ?? 'Операция без описания'}</small></div></div>
     {contract.operation.deprecated && <div className="contract-state contract-state--warning">Операция помечена deprecated.</div>}
     {parameters.length > 0 && <details><summary>Parameters · {parameters.length}</summary><div className="operation-parameters">{parameters.map((parameter, index) => <div key={`${String(parameter.name)}-${index}`}><code>{String(parameter.name ?? 'parameter')}</code><span>{String(parameter.in ?? 'unknown')}{parameter.required ? ' · required' : ''}</span></div>)}</div></details>}
-    <details open={contract.requestBodies.length > 0}><summary>Request DTO · {contract.requestBodies.length}</summary>{contract.requestBodies.length === 0 ? <div className="contract-state">Тело запроса не описано.</div> : contract.requestBodies.map((body) => <div className="response-schema" key={body.contentType}><strong>{body.contentType}</strong><SchemaTree schema={body.schema} name="body" /></div>)}</details>
-    <details open={contract.responseBodies.length > 0}><summary>Response DTO · {contract.responseBodies.length}</summary>{contract.responseBodies.length === 0 ? <div className="contract-state">DTO ответа не описан.</div> : contract.responseBodies.map((body) => <div className="response-schema" key={`${body.statusCode}-${body.contentType}`}><strong>HTTP {body.statusCode} · {body.contentType}</strong><SchemaTree schema={body.schema} name="response" /></div>)}</details>
+    <details open={contract.requestBodies.length > 0}><summary>Request DTO · {contract.requestBodies.length}</summary>{contract.requestBodies.length === 0 ? <div className="contract-state">Тело запроса не описано.</div> : contract.requestBodies.map((body, index) => <SchemaDocument key={body.contentType} title={body.contentType} schema={body.schema} name="body" open={index === 0} />)}</details>
+    <details open={contract.responseBodies.length > 0}><summary>Response DTO · {contract.responseBodies.length}</summary>{contract.responseBodies.length === 0 ? <div className="contract-state">DTO ответа не описан.</div> : contract.responseBodies.map((body, index) => <SchemaDocument key={`${body.statusCode}-${body.contentType}`} title={`HTTP ${body.statusCode} · ${body.contentType}`} schema={body.schema} name="response" open={index === 0} />)}</details>
   </div>
 }
 
-function SchemaTree({ schema, name, depth = 0 }: { schema: unknown; name: string; depth?: number }) {
-  if (depth > 8) return <div className="schema-row"><code>{name}</code><span>…</span></div>
-  if (!schema || typeof schema !== 'object') return <div className="schema-row"><code>{name}</code><span>{String(schema ?? 'unknown')}</span></div>
+function SchemaDocument({ title, schema, name, open }: { title: string; schema: unknown; name: string; open: boolean }) {
+  return <details className="schema-document" open={open}><summary><strong>{title}</strong><span>Развернуть структуру</span></summary><div className="schema-document__body"><SchemaTree schema={schema} name={name} /></div></details>
+}
+
+function SchemaTree({ schema, name, depth = 0, required = false }: { schema: unknown; name: string; depth?: number; required?: boolean }) {
+  if (depth > 10) return <div className="schema-leaf"><code>{name}</code><span className="schema-type">…</span></div>
+  if (!schema || typeof schema !== 'object') return <div className="schema-leaf"><code>{name}</code><span className="schema-type">{String(schema ?? 'unknown')}</span></div>
   const value = schema as Record<string, unknown>
   const type = typeof value.type === 'string' ? value.type : value.properties ? 'object' : value.oneOf ? 'oneOf' : value.allOf ? 'allOf' : value.anyOf ? 'anyOf' : 'schema'
-  const required = new Set(Array.isArray(value.required) ? value.required.map(String) : [])
+  const requiredProperties = new Set(Array.isArray(value.required) ? value.required.map(String) : [])
   const properties = value.properties && typeof value.properties === 'object' ? Object.entries(value.properties as Record<string, unknown>) : []
-  const variants = (['allOf', 'oneOf', 'anyOf'] as const).flatMap((kind) => Array.isArray(value[kind]) ? (value[kind] as unknown[]).map((item, index) => [`${kind} ${index + 1}`, item] as const) : [])
-  const enumValues = Array.isArray(value.enum) ? value.enum.map(String).join(' | ') : null
-  return <div className={`schema-node schema-node--depth-${Math.min(depth, 4)}`}><div className="schema-row"><code>{name}</code><span>{type}{typeof value.format === 'string' ? ` · ${value.format}` : ''}{enumValues ? ` · ${enumValues}` : ''}</span></div>{properties.map(([property, child]) => <SchemaTree key={property} schema={child} name={`${property}${required.has(property) ? ' *' : ''}`} depth={depth + 1} />)}{value.items != null && <SchemaTree schema={value.items} name="items" depth={depth + 1} />}{variants.map(([label, child]) => <SchemaTree key={label} schema={child} name={label} depth={depth + 1} />)}</div>
+  const compositions = (['allOf', 'oneOf', 'anyOf'] as const).filter((kind) => Array.isArray(value[kind]) && (value[kind] as unknown[]).length > 0)
+  const enumValues = Array.isArray(value.enum) ? value.enum.map(String) : []
+  const hasChildren = properties.length > 0 || value.items != null || compositions.length > 0
+  const heading = <><code>{name}</code><span className="schema-badges">{required && <b className="schema-required">Обязательное</b>}<b className="schema-type">{type}{typeof value.format === 'string' ? ` · ${value.format}` : ''}</b></span></>
+  if (!hasChildren) return <div className="schema-leaf">{heading}{typeof value.description === 'string' && <small>{value.description}</small>}{enumValues.length > 0 && <div className="schema-enum">{enumValues.map((item) => <span key={item}>{item}</span>)}</div>}</div>
+  return <details className={`schema-node schema-node--depth-${Math.min(depth, 4)}`} open={depth === 0}><summary>{heading}</summary><div className="schema-children">{typeof value.description === 'string' && <p>{value.description}</p>}{properties.map(([property, child]) => <SchemaTree key={property} schema={child} name={property} required={requiredProperties.has(property)} depth={depth + 1} />)}{value.items != null && <SchemaTree schema={value.items} name="items" depth={depth + 1} />}{compositions.map((kind) => <details className="schema-composition" key={kind}><summary>{kind} · {(value[kind] as unknown[]).length} вариантов</summary><div>{(value[kind] as unknown[]).map((child, index) => <SchemaTree key={`${kind}-${index}`} schema={child} name={`Вариант ${index + 1}`} depth={depth + 1} />)}</div></details>)}{enumValues.length > 0 && <div className="schema-enum">{enumValues.map((item) => <span key={item}>{item}</span>)}</div>}</div></details>
 }
 
 function MethodBadge({ method }: { method: string }) { return <span className={`http-method http-method--${method.toLowerCase()}`}>{method}</span> }

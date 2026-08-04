@@ -96,7 +96,7 @@ describe('DetailsPanel', () => {
     const resolved: OpenApiRelationContract = { ...ambiguous, restCalls: [{ ...ambiguous.restCalls[0], status: 'MANUALLY_RESOLVED', manuallyResolved: true, selectedOperation: {
       operation: ambiguous.restCalls[0].candidates[0], description: null, parameters: [],
       requestBodies: [{ contentType: 'application/json', schema: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } }],
-      responseBodies: [{ statusCode: '200', contentType: 'application/json', schema: { type: 'array', items: { type: 'string' } } }],
+      responseBodies: [{ statusCode: '200', contentType: 'application/json', schema: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object', properties: { code: { type: 'string' } } }] } } }],
     } }] }
     vi.spyOn(api, 'relation').mockResolvedValue(relation)
     vi.spyOn(api, 'relationOpenApiContract').mockResolvedValue(ambiguous)
@@ -108,8 +108,11 @@ describe('DetailsPanel', () => {
     await user.click(screen.getByRole('button', { name: /GET.*Получить документ/ }))
     expect(select).toHaveBeenCalledWith('catalog-test', edge.id, 'collection-1', 'key', 'get-document', 'revision-1')
     expect(await screen.findByText(/Request DTO/)).toBeVisible()
-    expect(screen.getByText('id *')).toBeVisible()
+    expect(screen.getByText('id')).toBeVisible()
+    expect(screen.getByText('Обязательное')).toBeVisible()
     expect(screen.getByText(/HTTP 200/)).toBeVisible()
+    expect(screen.getByLabelText('Детали выбранного элемента')).toHaveClass('details-panel--relation')
+    expect(screen.getByText('oneOf · 2 вариантов')).toBeInTheDocument()
   })
 
   it('shows a stable exhausted state instead of a meaningless collapse action', async () => {
