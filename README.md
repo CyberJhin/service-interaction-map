@@ -36,7 +36,7 @@
 
 ## Варианты запуска
 
-Проект содержит готовые PowerShell-сценарии для трёх вариантов. Они проверяют
+Проект содержит готовые Bash-сценарии для трёх вариантов. Они проверяют
 зависимости, автоматически создают `.env` из `.env.example`, устанавливают
 необходимые переменные окружения и запускают выбранные компоненты.
 
@@ -46,9 +46,10 @@
 | Frontend локально | Docker | Docker | Локально | Docker Compose, Node.js 24+ |
 | Frontend и backend локально | Docker | Локально | Локально | Docker Compose, JDK 21, Node.js 24+ |
 
-Для всех вариантов нужны Git и PowerShell. На Windows подходит встроенный
-Windows PowerShell 5.1+, на Linux/macOS — PowerShell 7 (`pwsh`). Docker Desktop
-на Windows должен работать в режиме **Linux containers**.
+Для всех вариантов нужны Git и Bash. На Linux и macOS Bash обычно уже доступен.
+На Windows используйте **Git Bash**, который устанавливается вместе с
+[Git for Windows](https://gitforwindows.org/), либо WSL. Docker Desktop на
+Windows должен работать в режиме **Linux containers**.
 
 Рекомендуется не менее 4 ГБ доступной оперативной памяти на время первой сборки
 и около 3 ГБ свободного места.
@@ -65,12 +66,6 @@ cd service-graph
 Этот шаг необязателен: любой стартовый скрипт сам создаст `.env`, если файла
 ещё нет. Чтобы заранее изменить пароль или порты, скопируйте пример вручную:
 
-```powershell
-Copy-Item .env.example .env
-```
-
-Linux/macOS:
-
 ```shell
 cp .env.example .env
 ```
@@ -83,8 +78,8 @@ cp .env.example .env
 
 Требуются только Docker Engine/Docker Desktop и Docker Compose v2:
 
-```powershell
-.\scripts\start-all-docker.ps1
+```shell
+./scripts/start-all-docker.sh
 ```
 
 Скрипт собирает и запускает PostgreSQL, backend и frontend. После запуска:
@@ -96,22 +91,22 @@ cp .env.example .env
 
 Повторный запуск без пересборки образов:
 
-```powershell
-.\scripts\start-all-docker.ps1 -NoBuild
+```shell
+./scripts/start-all-docker.sh --no-build
 ```
 
 ### Вариант 2 — frontend локально, backend и БД в Docker
 
 Требуются Docker Compose и Node.js 24+:
 
-```powershell
-.\scripts\start-local-frontend.ps1
+```shell
+./scripts/start-local-frontend.sh
 ```
 
 Скрипт запускает PostgreSQL и backend в Docker, при необходимости выполняет
 `npm ci`, затем запускает Vite в текущем терминале.
 
-- интерфейс: <http://localhost:5173>;
+- интерфейс: <http://127.0.0.1:5173>;
 - backend: <http://localhost:8080>;
 - остановка frontend: `Ctrl+C`;
 - Docker-контейнеры после `Ctrl+C` остаются запущенными.
@@ -120,8 +115,8 @@ cp .env.example .env
 
 Требуются Docker Compose, JDK 21 и Node.js 24+:
 
-```powershell
-.\scripts\start-local-app.ps1
+```shell
+./scripts/start-local-app.sh
 ```
 
 Скрипт:
@@ -136,7 +131,7 @@ cp .env.example .env
 Вручную устанавливать `$env:SPRING_PROFILES_ACTIVE`, `DATABASE_URL` и остальные
 переменные не требуется.
 
-- интерфейс: <http://localhost:5173>;
+- интерфейс: <http://127.0.0.1:5173>;
 - backend: <http://localhost:8080>;
 - логи локального backend: `build/local-run/`;
 - локальные ZIP/OpenAPI-файлы: `storage/local/`;
@@ -151,24 +146,26 @@ backend с файлами из Docker volume. Поэтому данные тре
 
 Для любого варианта:
 
-```powershell
-.\scripts\stop.ps1
+```shell
+./scripts/stop.sh
 ```
 
 Скрипт вызывает `docker compose down`, но не удаляет данные. Не используйте
 `docker compose down --volumes`, если не хотите безвозвратно удалить базу и
 файловое хранилище.
 
-Если Windows запрещает выполнение `.ps1`, используйте:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-all-docker.ps1
-```
-
-На Linux/macOS замените начало команды на `pwsh -File`, например:
+После клонирования Git обычно сохраняет признак исполняемого файла. Если
+Linux/macOS сообщает `Permission denied`, выполните один раз:
 
 ```shell
-pwsh -File ./scripts/start-local-frontend.ps1
+chmod +x scripts/*.sh
+```
+
+На Windows запускайте команды в терминале Git Bash. Из PowerShell или CMD их
+также можно вызвать через Bash, если `bash` доступен в `PATH`:
+
+```powershell
+bash ./scripts/start-all-docker.sh
 ```
 
 При первом открытии интерфейса приложение перенаправит на `/setup`. Создайте
@@ -217,6 +214,9 @@ Docker Compose создаёт два постоянных volume:
 обычном перезапуске или `docker compose down`.
 
 ## Резервное копирование
+
+Существующие служебные сценарии резервного копирования пока требуют
+PowerShell; это не влияет на запуск приложения через Bash.
 
 Создать согласованную резервную копию базы данных и файлов:
 
@@ -298,7 +298,7 @@ Linux/macOS:
 Эта команда без переменных запускает упрощённый локальный профиль: backend
 работает на <http://localhost:8080>, использует файловое хранилище и отключённую
 авторизацию. Для полного режима с PostgreSQL и пользователями используйте
-`scripts/start-local-app.ps1`.
+`scripts/start-local-app.sh`.
 
 ### Frontend
 
@@ -318,7 +318,7 @@ npm ci
 npm run dev
 ```
 
-Интерфейс разработки откроется на <http://localhost:5173>. Vite проксирует
+Интерфейс разработки откроется на <http://127.0.0.1:5173>. Vite проксирует
 `/api` и `/actuator` на backend по адресу `http://localhost:8080`.
 
 ## Проверка проекта
@@ -351,7 +351,7 @@ npm.cmd run e2e
 backend/                         Kotlin/Spring Boot backend
 frontend/                        React/TypeScript frontend
 fixtures/                        тестовые ZIP-каталоги и генераторы
-scripts/                         backup/restore и служебные сценарии
+scripts/                         запуск, backup/restore и служебные сценарии
 docker-compose.local-db.yml      проброс PostgreSQL для локального backend
 docs/ADR/                        архитектурные решения
 service-interaction-map-spec/    исходная спецификация продукта
