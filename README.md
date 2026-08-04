@@ -22,6 +22,15 @@ administrator-managed users, private saved-map workspaces, and catalog-scoped
 VIEWER, EDITOR and OWNER permissions. Saved maps can remain private or be shared
 with every catalog participant, with optional per-user map roles.
 
+The OpenAPI contract collector enriches REST relations without changing the
+catalog ZIP format. Administrators configure a global DEV source profile under
+**Администрирование → Источники OpenAPI**, preview and probe generated URLs, and
+inspect immutable collection snapshots in **Журнал сборов**. Production starts a
+background collection after each catalog version is created. REST edges remain
+available while collection is running; opening an edge loads the saved request
+and response DTO contract separately. Ambiguous HTTP methods are shown as
+explicit candidates and may be resolved by a catalog editor.
+
 ## Run tests
 
 ```shell
@@ -57,7 +66,8 @@ Useful local endpoints:
 Without the production profile, catalog data is stored under
 `./data/catalogs` for lightweight local development and tests. Docker uses
 PostgreSQL for catalogs, revisions, normalized services/relations and saved
-maps. Original ZIP/YAML sources are kept in a separate persistent volume.
+maps. Original ZIP/YAML sources and gzip-compressed, SHA-256-deduplicated
+OpenAPI documents are kept in a separate persistent volume.
 
 ## Run the frontend
 

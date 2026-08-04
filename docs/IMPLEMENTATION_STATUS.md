@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-08-01
+Last updated: 2026-08-04
 
 ## Roadmap
 
@@ -15,6 +15,11 @@ Last updated: 2026-08-01
 | 7 | Export and hardening | Complete |
 | 8 | Saved maps and immutable catalog revisions | Complete |
 | 9 | PostgreSQL persistence and source storage | Complete |
+| 10 | Local users and authorization | Complete |
+| 11 | Multiple catalogs and catalog-scoped access | Complete |
+| 12 | Private and shared saved maps | Complete |
+| 13 | Collaboration and saved-map history | Complete |
+| 14 | Centralized OpenAPI contracts for REST relations | Complete in feature branch |
 
 ## Stage 1 acceptance checklist
 
@@ -335,6 +340,30 @@ Collaboration verification on 2026-08-01:
   stale-edit recovery and the existing graph visual baselines;
 - live Docker stand: backend, frontend and PostgreSQL are healthy, Flyway V5 is applied,
   and both existing maps have a current immutable history snapshot with no gaps.
+
+## Stage 14: centralized OpenAPI contracts
+
+- [x] A global, ADMIN-only DEV profile configures common and individual URL templates.
+- [x] Case-insensitive `ch-` routing, fallback, retries and remembered successful sources.
+- [x] Backend preview/probe validates templates without exposing browser network access.
+- [x] Catalog version creation starts bounded asynchronous collection in production.
+- [x] Collection journal provides progress, attempts, retry-errors, cancel and immutable details.
+- [x] Raw JSON/YAML is gzip-compressed and deduplicated by SHA-256 in persistent storage.
+- [x] PostgreSQL stores documents, operations, schemas, diagnostics, matches and audit events.
+- [x] OpenAPI 3.x and Swagger 2.0 schemas support refs, arrays, nested objects, enums and composition.
+- [x] REST paths are normalized and matched only against the target service document.
+- [x] Multiple methods stay explicitly ambiguous and an editor can store a snapshot-scoped override.
+- [x] DTO, status code, content type and parameter details load lazily in the REST side panel.
+- [x] HTTP(S) allowlists, redirect revalidation, DNS/IP checks, timeouts and response limits protect fetches.
+
+OpenAPI contract verification on 2026-08-04:
+
+- backend: 88 tests in 23 suites passed, including PostgreSQL 16 persistence and a
+  bounded 100-service collection with one deduplicated physical document;
+- frontend: 66 tests in 21 files passed; ESLint and production TypeScript/Vite build passed;
+- manual isolated-Docker regression verified non-blocking catalog import, `REST · N`
+  edge labels, collection journal error states and the unavailable-contract side panel;
+- production Compose images rebuilt successfully and the application health checks passed.
 
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
