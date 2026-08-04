@@ -15,6 +15,8 @@ import com.servicegraph.identity.exception.InitialSetupAlreadyCompletedException
 import com.servicegraph.identity.exception.InvalidCredentialsException
 import com.servicegraph.identity.exception.LocalUserNotFoundException
 import com.servicegraph.identity.exception.UsernameAlreadyExistsException
+import com.servicegraph.openapi.exception.OpenApiProfileNotFoundException
+import com.servicegraph.openapi.exception.OpenApiProfileVersionConflictException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
@@ -35,6 +37,10 @@ class ApiExceptionHandler {
     @ExceptionHandler(SavedMapNotFoundException::class)
     fun savedMapNotFound(error: SavedMapNotFoundException, request: HttpServletRequest) =
         problem(HttpStatus.NOT_FOUND, "SAVED_MAP_NOT_FOUND", error.message.orEmpty(), request)
+
+    @ExceptionHandler(OpenApiProfileNotFoundException::class)
+    fun openApiProfileNotFound(error: OpenApiProfileNotFoundException, request: HttpServletRequest) =
+        problem(HttpStatus.NOT_FOUND, "OPENAPI_PROFILE_NOT_FOUND", error.message.orEmpty(), request)
 
     @ExceptionHandler(LocalUserNotFoundException::class)
     fun userNotFound(error: LocalUserNotFoundException, request: HttpServletRequest) =
@@ -69,6 +75,13 @@ class ApiExceptionHandler {
     fun savedMapConflict(error: SavedMapVersionConflictException, request: HttpServletRequest) =
         problem(HttpStatus.CONFLICT, "SAVED_MAP_VERSION_CONFLICT", error.message.orEmpty(), request).apply {
             setProperty("savedMapId", error.savedMapId)
+            setProperty("expectedVersion", error.expectedVersion)
+            setProperty("actualVersion", error.actualVersion)
+        }
+
+    @ExceptionHandler(OpenApiProfileVersionConflictException::class)
+    fun openApiProfileConflict(error: OpenApiProfileVersionConflictException, request: HttpServletRequest) =
+        problem(HttpStatus.CONFLICT, "OPENAPI_PROFILE_VERSION_CONFLICT", error.message.orEmpty(), request).apply {
             setProperty("expectedVersion", error.expectedVersion)
             setProperty("actualVersion", error.actualVersion)
         }

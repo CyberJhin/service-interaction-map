@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.servicegraph.catalog.repository.CatalogRepository
 import com.servicegraph.catalog.savedmap.repository.SavedMapRepository
 import com.servicegraph.support.migration.LegacyFileMigrationRunner
+import com.servicegraph.openapi.repository.OpenApiProfileRepository
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
@@ -46,6 +47,28 @@ class PostgresPersistenceIntegrationTest {
     @Autowired lateinit var catalogRepository: CatalogRepository
     @Autowired lateinit var savedMapRepository: SavedMapRepository
     @Autowired lateinit var migrationRunner: LegacyFileMigrationRunner
+    @Autowired lateinit var openApiProfiles: OpenApiProfileRepository
+
+    @Test
+    fun `OpenAPI profile sources routing and allowlist survive PostgreSQL round trip`() {
+        val current = requireNotNull(openApiProfiles.find())
+        val updated = current.copy(
+            displayName = "DEV integration",
+            allowedHosts = listOf("gateway.dev.company.local", "*.dev.company.local"),
+            version = current.version + 1,
+            updatedAt = java.time.Instant.now(),
+        )
+
+        check(openApiProfiles.update(updated, current.version))
+        check(!openApiProfiles.update(updated.copy(version = updated.version + 1), current.version))
+
+        val restored = requireNotNull(openApiProfiles.find())
+        check(restored.displayName == "DEV integration")
+        check(restored.allowedHosts == updated.allowedHosts)
+        check(restored.sources == updated.sources)
+        check(restored.routing.toSet() == updated.routing.toSet())
+        check(restored.version == updated.version)
+    }
 
     @Test
     fun `catalog revisions normalized graph and saved maps survive database round trips`() {

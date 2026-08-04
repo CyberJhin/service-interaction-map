@@ -24,7 +24,6 @@ CREATE TABLE openapi_source (
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT uq_openapi_source_kind UNIQUE (profile_id, source_kind),
     CONSTRAINT chk_openapi_source_template CHECK (position('{serviceId}' in url_template) > 0)
 );
 
