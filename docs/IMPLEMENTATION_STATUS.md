@@ -390,6 +390,16 @@ Verification on 2026-08-15:
 - Compose configuration validation passed (the local Docker CLI emitted only a
   warning that its user-level config file was inaccessible in the test sandbox).
 
+Security and compatibility hardening verification on 2026-08-15:
+
+- backend: 120 tests passed with no failures or skips; regressions include
+  Swagger 2.0 canonicalization, path-item effective parameters, report-value
+  redaction and partial `UNKNOWN` responses/exports for corrupt storage;
+- frontend: clean `npm ci` completed, 70 tests in 22 files passed, ESLint
+  reported no errors, and the production TypeScript/Vite build passed;
+- `git diff --check` and `docker compose config` passed; Docker Compose emitted
+  only the known sandbox warning while reading the user-level Docker config.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

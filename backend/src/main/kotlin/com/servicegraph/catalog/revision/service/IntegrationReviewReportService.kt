@@ -1,13 +1,9 @@
 package com.servicegraph.catalog.revision.service
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
 import com.servicegraph.catalog.revision.dto.ParserCoverageResponse
 import com.servicegraph.catalog.revision.model.ManualCoverage
-import com.servicegraph.parsing.security.YamlSecretRedactor
 import org.springframework.stereotype.Service
 
 data class RenderedIntegrationReview(
@@ -27,6 +23,8 @@ class IntegrationReviewReportService(
     private val coverage: ManualCoverageService,
     private val mapper: ObjectMapper,
 ) {
+    private val safeValues = IntegrationReviewValueSanitizer(mapper)
+
     fun render(catalogId: String, from: String, to: String, requestedFormat: String): RenderedIntegrationReview {
         val data = ReleaseReviewData(
             comparison = revisions.compare(catalogId, from, to),
@@ -39,7 +37,7 @@ class IntegrationReviewReportService(
             "json" -> RenderedIntegrationReview(
                 "$suffix.json",
                 "application/json",
-                mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(sanitize(mapper.valueToTree(data))),
+                mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(safeValues.sanitize(data)),
             )
             else -> throw IllegalArgumentException("Unsupported export format '$requestedFormat'; use markdown, html or json")
         }
@@ -110,7 +108,7 @@ class IntegrationReviewReportService(
             service.changes.forEach { change ->
                 appendLine("- **${change.compatibility} · ${change.status} · ${change.elementType}** ${md(change.key)} — ${md(change.classificationReason)}")
                 change.fieldChanges.forEach { field ->
-                    appendLine("  - ${md(field.pointer)}: ${md(json(field.beforeValue))} → ${md(json(field.afterValue))} · ${field.compatibility}")
+                    appendLine("  - ${md(field.pointer)}: ${md(json(field.pointer, field.beforeValue))} → ${md(json(field.pointer, field.afterValue))} · ${field.compatibility}")
                 }
             }
         }
@@ -139,20 +137,14 @@ class IntegrationReviewReportService(
 </head><body><main><pre>$body</pre></main></body></html>"""
     }
 
-    private fun json(value: Any?): String = mapper.writeValueAsString(sanitize(mapper.valueToTree(value)))
+    private fun json(value: Any?): String = mapper.writeValueAsString(safeValues.sanitize(value))
 
-    private fun sanitize(node: JsonNode): JsonNode = when (node) {
-        is ObjectNode -> node.deepCopy<ObjectNode>().also { copy ->
-            copy.fields().asSequence().toList().forEach { (key, value) ->
-                if (YamlSecretRedactor.isSensitiveKey(key)) copy.put(key, YamlSecretRedactor.REDACTED_VALUE)
-                else copy.set<JsonNode>(key, sanitize(value))
-            }
-        }
-        is ArrayNode -> mapper.createArrayNode().also { result -> node.forEach { result.add(sanitize(it)) } }
-        else -> node
+    private fun json(pointer: String, value: Any?): String {
+        val wrapped = mapOf("pointer" to pointer, "beforeValue" to value)
+        return mapper.writeValueAsString(safeValues.sanitize(wrapped).path("beforeValue"))
     }
 
-    private fun md(value: Any?): String = value?.toString()
+    private fun md(value: Any?): String = value?.toString()?.let(safeValues::safeText)
         ?.replace("\\", "\\\\")
         ?.replace("|", "\\|")
         ?.replace("\r", " ")

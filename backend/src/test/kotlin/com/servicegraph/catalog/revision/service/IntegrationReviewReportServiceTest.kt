@@ -5,9 +5,14 @@ import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.servicegraph.catalog.model.ImportSummary
 import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
 import com.servicegraph.catalog.revision.dto.CatalogRevisionResponse
+import com.servicegraph.catalog.revision.dto.ContractCompatibility
+import com.servicegraph.catalog.revision.dto.ContractElementChange
+import com.servicegraph.catalog.revision.dto.ContractFieldChange
 import com.servicegraph.catalog.revision.dto.IntegrationChangeSummary
+import com.servicegraph.catalog.revision.dto.IntegrationChangeStatus
 import com.servicegraph.catalog.revision.dto.OpenApiDiffSummary
 import com.servicegraph.catalog.revision.dto.OpenApiRevisionDiff
+import com.servicegraph.catalog.revision.dto.OpenApiServiceContractDiff
 import com.servicegraph.catalog.revision.dto.ParserCoverageResponse
 import com.servicegraph.catalog.revision.dto.RevisionChangeSet
 import com.servicegraph.catalog.revision.model.CoverageStatus
@@ -21,7 +26,8 @@ import java.time.Instant
 class IntegrationReviewReportServiceTest {
     private val revisions = mock(CatalogRevisionService::class.java)
     private val coverage = mock(ManualCoverageService::class.java)
-    private val service = IntegrationReviewReportService(revisions, coverage, ObjectMapper().registerKotlinModule())
+    private val mapper = ObjectMapper().findAndRegisterModules().registerKotlinModule()
+    private val service = IntegrationReviewReportService(revisions, coverage, mapper)
 
     @Test
     fun `markdown and html are rendered by backend with complete version metadata and safe escaping`() {
@@ -55,7 +61,81 @@ class IntegrationReviewReportServiceTest {
             .doesNotContain("<script>alert('x')</script>")
     }
 
-    private fun comparison(): CatalogRevisionComparisonResponse {
+    @Test
+    fun `all export formats redact OpenAPI examples sensitive keys and credential strings`() {
+        val exampleSecret = "ordinary-example-must-not-leak"
+        val keyedSecret = "keyed-must-not-leak"
+        val bearerSecret = "bearer-must-not-leak"
+        val diff = OpenApiRevisionDiff(
+            available = true,
+            message = null,
+            fromCollectionId = "from-openapi",
+            toCollectionId = "to-openapi",
+            services = listOf(
+                OpenApiServiceContractDiff(
+                    serviceId = "orders",
+                    beforeDocument = null,
+                    afterDocument = null,
+                    changes = listOf(
+                        ContractElementChange(
+                            elementType = "SCHEMA",
+                            key = "Credential",
+                            status = IntegrationChangeStatus.MODIFIED,
+                            breaking = true,
+                            compatibility = ContractCompatibility.BREAKING,
+                            classificationReason = "openapi-diff: INCOMPATIBLE",
+                            fieldChanges = listOf(
+                                ContractFieldChange(
+                                    pointer = "/components/schemas/Credential/example",
+                                    beforeValue = mapper.nodeFactory.textNode(exampleSecret),
+                                    afterValue = mapper.nodeFactory.textNode("another-ordinary-example-secret"),
+                                    breaking = true,
+                                    compatibility = ContractCompatibility.BREAKING,
+                                    classificationReason = "openapi-diff: INCOMPATIBLE",
+                                ),
+                                ContractFieldChange(
+                                    pointer = "/components/schemas/Credential/properties",
+                                    beforeValue = mapper.readTree("{\"clientSecret\":\"$keyedSecret\"}"),
+                                    afterValue = mapper.readTree("{\"clientSecret\":\"another-secret\"}"),
+                                    breaking = true,
+                                    compatibility = ContractCompatibility.BREAKING,
+                                    classificationReason = "openapi-diff: INCOMPATIBLE",
+                                ),
+                                ContractFieldChange(
+                                    pointer = "/components/schemas/Credential/description",
+                                    beforeValue = mapper.nodeFactory.textNode("Bearer $bearerSecret"),
+                                    afterValue = mapper.nodeFactory.textNode("Basic YWRtaW46cGFzcw=="),
+                                    breaking = true,
+                                    compatibility = ContractCompatibility.BREAKING,
+                                    classificationReason = "openapi-diff: INCOMPATIBLE",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            summary = OpenApiDiffSummary(1, 0, 0, 1, 1, 0, 0),
+        )
+        `when`(revisions.compare("catalog", "r1", "r2")).thenReturn(comparison(diff))
+        `when`(coverage.list("catalog", "r1", "r2")).thenReturn(emptyList())
+
+        listOf("markdown", "html", "json").forEach { format ->
+            val report = service.render("catalog", "r1", "r2", format).content.toString(Charsets.UTF_8)
+            assertThat(report)
+                .describedAs(format)
+                .doesNotContain(
+                    exampleSecret,
+                    "another-ordinary-example-secret",
+                    keyedSecret,
+                    bearerSecret,
+                    "YWRtaW46cGFzcw==",
+                    "another-secret",
+                )
+                .contains("Credential", "BREAKING")
+        }
+    }
+
+    private fun comparison(openApiDiff: OpenApiRevisionDiff = OpenApiRevisionDiff(false, "No snapshots", null, null, emptyList(), OpenApiDiffSummary())): CatalogRevisionComparisonResponse {
         val emptyChanges = RevisionChangeSet(emptyList(), emptyList(), emptyList())
         val parserCoverage = ParserCoverageResponse(0, 0, 0, 0, 0, 0, 0, 0, emptyMap(), emptyList())
         return CatalogRevisionComparisonResponse(
@@ -68,7 +148,7 @@ class IntegrationReviewReportServiceTest {
             fromParserCoverage = parserCoverage,
             toParserCoverage = parserCoverage,
             technicalObligations = emptyList(),
-            openApiDiff = OpenApiRevisionDiff(false, "No snapshots", null, null, emptyList(), OpenApiDiffSummary()),
+            openApiDiff = openApiDiff,
         )
     }
 

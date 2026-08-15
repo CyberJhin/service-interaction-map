@@ -28,6 +28,7 @@ dependencies {
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
     implementation("org.openapitools.openapidiff:openapi-diff-core:2.1.7")
+    implementation("io.swagger.parser.v3:swagger-parser:2.1.31")
     implementation("javax.xml.bind:jaxb-api:2.3.1")
     implementation("net.logstash.logback:logstash-logback-encoder:8.0")
     implementation("org.flywaydb:flyway-core")

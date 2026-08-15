@@ -90,11 +90,17 @@ backend-ом и экспортируется в Markdown, безопасный H
 
 OpenAPI для закрытого контура можно приложить вручную к сервису конкретной
 версии (`.json`, `.yaml`, `.yml`). Документ проверяется как OpenAPI 3.x либо
-Swagger 2.0, ограничивается по размеру и хранится gzip-снимком. Remote-сбор
-остаётся отдельной явно запускаемой возможностью. Полный contract diff доступен
-только если снимки есть у обеих сравниваемых версий. Семантический результат
-`BREAKING/COMPATIBLE/UNKNOWN` строится через openapi-diff и сопровождается
-точными operation/path/method/parameter/body/response/header/schema evidence.
+Swagger 2.0, ограничивается по размеру и хранится gzip-снимком. Для contract diff
+Swagger 2.0 безопасно нормализуется в памяти в OpenAPI 3, но исходный снимок не
+изменяется. Семантический результат `BREAKING/COMPATIBLE/UNKNOWN` строится только
+через openapi-diff и сопровождается evidence из исходного документа, включая
+effective path/operation parameters. Повреждённый или неполный снимок даёт
+частичный `UNKNOWN`, а не 500 и не скрывает diff остальных сервисов.
+
+Перед экспортом Markdown, HTML и JSON значения OpenAPI проходят отдельное
+маскирование: sensitive keys, examples/defaults, Bearer/Basic/JWT и PEM private
+keys не попадают в отчёт. Remote-сбор остаётся отдельной явно запускаемой
+возможностью.
 
 Демонстрационные входные данные находятся в
 [`fixtures/integration-change-review`](fixtures/integration-change-review).

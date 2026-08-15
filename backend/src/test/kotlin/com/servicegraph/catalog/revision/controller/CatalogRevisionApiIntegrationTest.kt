@@ -2,6 +2,7 @@ package com.servicegraph.catalog.revision.controller
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.servicegraph.openapi.repository.OpenApiCollectionRepository
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -28,6 +29,7 @@ import java.util.zip.ZipOutputStream
 class CatalogRevisionApiIntegrationTest {
     @Autowired lateinit var mockMvc: MockMvc
     @Autowired lateinit var objectMapper: ObjectMapper
+    @Autowired lateinit var openApiCollections: OpenApiCollectionRepository
 
     @Test
     fun `new archive creates immutable revision comparison and migration copy`() {
@@ -259,6 +261,57 @@ class CatalogRevisionApiIntegrationTest {
         }
     }
 
+    @Test
+    fun `corrupt OpenAPI snapshot returns partial unknown from compare and every export`() {
+        val upload = mockMvc.multipart("/api/v1/catalogs") {
+            file(MockMultipartFile("file", "v1.zip", "application/zip", revisionZip("orders-service")))
+        }.andExpect { status { isCreated() } }.andReturn()
+        val catalogId = json(upload.response.contentAsString)["catalogId"].asText()
+        val revision1 = json(upload.response.contentAsString)["revisionId"].asText()
+        val revision2Result = mockMvc.multipart("/api/v1/catalogs/{id}/revisions", catalogId) {
+            file(MockMultipartFile("file", "v2.zip", "application/zip", revisionZip("billing-service")))
+        }.andExpect { status { isCreated() } }.andReturn()
+        val revision2 = json(revision2Result.response.contentAsString)["id"].asText()
+        val nonce = java.util.UUID.randomUUID().toString()
+
+        uploadOpenApi(catalogId, revision1, "before-$nonce.json", openApi("string", false).replace("Checkout", "Checkout-$nonce"), "core-lc")
+        uploadOpenApi(catalogId, revision2, "after-$nonce.json", openApi("integer", true).replace("Checkout", "Checkout-$nonce"), "core-lc")
+
+        val oldCollection = requireNotNull(openApiCollections.latestCompleted(catalogId, revision1))
+        val result = requireNotNull(openApiCollections.serviceResult(oldCollection.id, "core-lc"))
+        val document = requireNotNull(result.documentHash?.let(openApiCollections::findDocument))
+        val storageRoot = Path.of("build/test-data-revisions/openapi").toAbsolutePath().normalize()
+        val corruptFile = storageRoot.resolve(document.storageKey).normalize()
+        require(corruptFile.startsWith(storageRoot))
+        Files.writeString(corruptFile, "not-a-gzip-snapshot")
+
+        val comparison = mockMvc.get("/api/v1/catalogs/{id}/revisions/compare", catalogId) {
+            param("from", revision1)
+            param("to", revision2)
+        }.andExpect { status { isOk() } }.andReturn()
+        val openApiDiff = json(comparison.response.contentAsString)["openApiDiff"]
+        val service = openApiDiff["services"].first { it["serviceId"].asText() == "core-lc" }
+        val unknown = service["changes"].single { it["elementType"].asText() == "SNAPSHOT" }
+        assert(openApiDiff["available"].asBoolean())
+        assert(openApiDiff["summary"]["unknownChanges"].asInt() >= 1)
+        assert(unknown["compatibility"].asText() == "UNKNOWN")
+        assert(unknown["classificationReason"].asText() == "Stored OpenAPI snapshot cannot be read safely")
+        assert(service["beforeDocument"]["hash"].asText() == document.hash)
+        assert(!comparison.response.contentAsString.contains(corruptFile.toString()))
+
+        listOf("markdown", "html", "json").forEach { format ->
+            val exported = mockMvc.get("/api/v1/catalogs/{id}/revisions/compare/export", catalogId) {
+                param("from", revision1)
+                param("to", revision2)
+                param("format", format)
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+            assert(exported.contains("UNKNOWN"))
+            assert(exported.contains("Stored OpenAPI snapshot cannot be read safely"))
+            assert(!exported.contains(corruptFile.toString()))
+            assert(!exported.contains("not-a-gzip-snapshot"))
+        }
+    }
+
     private fun savedMapRequest(hidden: String) = """
         {"name":"Revision map","state":{"schemaVersion":1,"rootServiceIds":["core-lc"],"depth":1,
         "expandedServiceIds":[],"hiddenServiceIds":["$hidden"],"protocols":["REST"],"direction":"BOTH",
@@ -288,9 +341,9 @@ class CatalogRevisionApiIntegrationTest {
         return zip(entries)
     }
 
-    private fun uploadOpenApi(catalogId: String, revisionId: String, fileName: String, content: String) {
+    private fun uploadOpenApi(catalogId: String, revisionId: String, fileName: String, content: String, serviceId: String = "checkout-service") {
         mockMvc.multipart("/api/v1/catalogs/{id}/revisions/{revisionId}/openapi-snapshots", catalogId, revisionId) {
-            param("serviceId", "checkout-service")
+            param("serviceId", serviceId)
             file(MockMultipartFile("file", fileName, "application/json", content.toByteArray()))
         }.andExpect { status { isOk() } }
     }
