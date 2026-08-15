@@ -97,6 +97,13 @@ Swagger 2.0 безопасно нормализуется в памяти в Ope
 effective path/operation parameters. Повреждённый или неполный снимок даёт
 частичный `UNKNOWN`, а не 500 и не скрывает diff остальных сервисов.
 
+Локальные parameter `$ref` поддерживаются для OpenAPI 3 и Swagger 2, включая
+override operation над path item; evidence ведёт к реальному target parameter.
+Remote и неразрешимые refs не загружаются и отображаются как `UNKNOWN`. Сложные
+schema refs/composition покрыты fixture-матрицей, однако OpenAPI 3.1 и иные
+конструкции вне возможностей текущего openapi-diff могут требовать ручного
+review. Это средство анализа изменений, а не универсальный API-governance proof.
+
 Перед экспортом Markdown, HTML и JSON значения OpenAPI проходят отдельное
 маскирование: sensitive keys, examples/defaults, Bearer/Basic/JWT и PEM private
 keys не попадают в отчёт. Remote-сбор остаётся отдельной явно запускаемой

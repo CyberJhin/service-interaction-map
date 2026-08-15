@@ -107,6 +107,88 @@ class OpenApiRevisionDiffServiceTest {
         assertThat(diff.summary.breakingChanges).isZero()
     }
 
+    @Test
+    fun classifiesOpenApiPathParameterReferenceTargetChangeAsBreakingWithTargetPointer() {
+        snapshot("old", "revision-1", referencedParameterSpec(false, ReferencePlacement.PATH))
+        snapshot("new", "revision-2", referencedParameterSpec(true, ReferencePlacement.PATH))
+
+        assertReferencedParameterBreaking("/components/parameters/Tenant/required")
+    }
+
+    @Test
+    fun classifiesOpenApiOperationParameterReferenceTargetChangeAsBreakingWithTargetPointer() {
+        snapshot("old", "revision-1", referencedParameterSpec(false, ReferencePlacement.OPERATION))
+        snapshot("new", "revision-2", referencedParameterSpec(true, ReferencePlacement.OPERATION))
+
+        assertReferencedParameterBreaking("/components/parameters/Tenant/required")
+    }
+
+    @Test
+    fun inlinePathParameterIsOverriddenByOperationParameterReferenceWithoutDuplicate() {
+        snapshot("old", "revision-1", referencedParameterSpec(false, ReferencePlacement.OPERATION, pathInlineRequired = false))
+        snapshot("new", "revision-2", referencedParameterSpec(false, ReferencePlacement.OPERATION, pathInlineRequired = true))
+
+        val diff = service.compare("catalog-1", "revision-1", "revision-2")
+
+        assertThat(diff.services.single().changes.filter { it.elementType == "OPERATION" }).isEmpty()
+        assertThat(diff.summary.breakingChanges).isZero()
+    }
+
+    @Test
+    fun missingExternalAndCyclicParameterReferencesBecomeSafeUnknown() {
+        listOf(
+            missingParameterReferenceSpec() to "A local parameter reference cannot be resolved safely",
+            externalParameterReferenceSpec() to "Remote OpenAPI references are not resolved during integration review",
+            cyclicParameterReferenceSpec() to "A cyclic parameter reference cannot be resolved safely",
+        ).forEachIndexed { index, (raw, reason) ->
+            setUp()
+            snapshot("old-$index", "revision-1", raw)
+            snapshot("new-$index", "revision-2", raw)
+
+            val diff = service.compare("catalog-1", "revision-1", "revision-2")
+
+            assertUnknownSnapshot(diff, reason)
+            assertThat(diff.toString()).doesNotContain("https://contracts.invalid", "Missing", "First", "Second")
+        }
+    }
+
+    @Test
+    fun globalSecuritySchemesHeadersAndReusableParametersNeverDisappearSilently() {
+        val cases = listOf(
+            Triple("security", globalSpec(""""security":[{"oauth":["read"]}]"""), globalSpec(""""security":[{"oauth":["write"]}]""")),
+            Triple(
+                "securityScheme:oauth",
+                globalSpec(""""components":{"securitySchemes":{"oauth":{"type":"apiKey","in":"header","name":"X-Api-Key"}}}"""),
+                globalSpec(""""components":{"securitySchemes":{"oauth":{"type":"apiKey","in":"query","name":"X-Api-Key"}}}"""),
+            ),
+            Triple(
+                "header:Trace",
+                globalSpec(""""components":{"headers":{"Trace":{"schema":{"type":"string"}}}}"""),
+                globalSpec(""""components":{"headers":{"Trace":{"schema":{"type":"integer"}}}}"""),
+            ),
+            Triple(
+                "parameter:Tenant",
+                globalSpec(""""components":{"parameters":{"Tenant":{"name":"tenant","in":"query","required":false,"schema":{"type":"string"}}}}"""),
+                globalSpec(""""components":{"parameters":{"Tenant":{"name":"tenant","in":"query","required":true,"schema":{"type":"string"}}}}"""),
+            ),
+        )
+
+        cases.forEachIndexed { index, (key, before, after) ->
+            setUp()
+            snapshot("global-old-$index", "revision-1", before)
+            snapshot("global-new-$index", "revision-2", after)
+
+            val diff = service.compare("catalog-1", "revision-1", "revision-2")
+            val change = diff.services.single().changes.single { it.elementType == "GLOBAL" && it.key == key }
+
+            assertThat(change.compatibility).isEqualTo(ContractCompatibility.UNKNOWN)
+            assertThat(change.classificationReason)
+                .isEqualTo("openapi-diff does not expose a dedicated verdict for this global contract change")
+            assertThat(change.fieldChanges).isNotEmpty
+            assertThat(change.fieldChanges).allMatch { it.pointer.startsWith(globalPointer(key)) }
+        }
+    }
+
     @Test fun classifiesRequestBodyBecomingRequiredAsBreaking() = assertBreaking(
         operationWith(""""requestBody":{"required":false,"content":{"application/json":{"schema":{"type":"object"}}}}"""),
         operationWith(""""requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object"}}}}"""),
@@ -179,6 +261,33 @@ class OpenApiRevisionDiffServiceTest {
     }
 
     @Test
+    fun classifiesSwaggerPathParameterReferenceTargetChangeAsBreaking() {
+        snapshot("old", "revision-1", swaggerReferencedParameterSpec(false, ReferencePlacement.PATH))
+        snapshot("new", "revision-2", swaggerReferencedParameterSpec(true, ReferencePlacement.PATH))
+
+        assertReferencedParameterBreaking("/parameters/Tenant/required")
+    }
+
+    @Test
+    fun classifiesSwaggerOperationParameterReferenceTargetChangeAsBreaking() {
+        snapshot("old", "revision-1", swaggerReferencedParameterSpec(false, ReferencePlacement.OPERATION))
+        snapshot("new", "revision-2", swaggerReferencedParameterSpec(true, ReferencePlacement.OPERATION))
+
+        assertReferencedParameterBreaking("/parameters/Tenant/required")
+    }
+
+    @Test
+    fun swaggerOperationOverrideSuppressesPathReferenceTargetChange() {
+        snapshot("old", "revision-1", swaggerReferencedParameterSpec(false, ReferencePlacement.PATH, operationInlineRequired = false))
+        snapshot("new", "revision-2", swaggerReferencedParameterSpec(true, ReferencePlacement.PATH, operationInlineRequired = false))
+
+        val diff = service.compare("catalog-1", "revision-1", "revision-2")
+
+        assertThat(diff.services.single().changes.filter { it.elementType == "OPERATION" }).isEmpty()
+        assertThat(diff.summary.breakingChanges).isZero()
+    }
+
+    @Test
     fun reportsUnconvertibleSwaggerAsUnknownWithoutLeakingParserDetails() {
         snapshot("old", "revision-1", swaggerSchemaSpec("""{"type":"string"}"""))
         snapshot("new", "revision-2", """{"swagger":"2.0","info":{"title":"broken","version":"1"},"paths":[]}""")
@@ -246,6 +355,18 @@ class OpenApiRevisionDiffServiceTest {
         }
     }
 
+    private fun assertReferencedParameterBreaking(pointer: String) {
+        val diff = service.compare("catalog-1", "revision-1", "revision-2")
+        val operation = diff.services.single().changes.single { it.elementType == "OPERATION" }
+        assertThat(operation.compatibility).describedAs(diff.toString()).isEqualTo(ContractCompatibility.BREAKING)
+        assertThat(operation.classificationReason).contains("openapi-diff")
+        val field = operation.fieldChanges.single()
+        assertThat(field.pointer).isEqualTo(pointer)
+        assertThat(field.compatibility).isEqualTo(ContractCompatibility.BREAKING)
+        assertThat(field.beforeValue?.asBoolean()).isFalse()
+        assertThat(field.afterValue?.asBoolean()).isTrue()
+    }
+
     private fun snapshot(label: String, revisionId: String, raw: String) {
         collectionSnapshot(label, revisionId, mapOf("orders-service" to raw))
     }
@@ -283,6 +404,14 @@ class OpenApiRevisionDiffServiceTest {
 
     private fun spec(paths: String, schemas: String = "") =
         """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{$paths},"components":{"schemas":{$schemas}}}"""
+    private fun globalSpec(fragment: String) =
+        """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{},$fragment}"""
+    private fun globalPointer(key: String) = when {
+        key == "security" -> "/security"
+        key.startsWith("securityScheme:") -> "/components/securitySchemes/"
+        key.startsWith("header:") -> "/components/headers/"
+        else -> "/components/parameters/"
+    }
     private fun operationSpec(responses: String) = spec(""""/orders":{"get":{"responses":{$responses}}}""")
     private fun operationWith(fragment: String) = spec(""""/orders":{"post":{$fragment,"responses":{"200":{"description":"ok"}}}}""")
     private fun schemaSpec(schema: String) = spec("", """"Order":$schema""")
@@ -293,10 +422,52 @@ class OpenApiRevisionDiffServiceTest {
     }
     private fun referencedPathParameterSpec(pathRequired: Boolean) =
         """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{"/orders":{"parameters":[{"${'$'}ref":"#/components/parameters/Tenant"}],"get":{"parameters":[{"name":"tenant","in":"query","required":false,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok"}}}}},"components":{"parameters":{"Tenant":{"name":"tenant","in":"query","required":$pathRequired,"schema":{"type":"string"}}},"schemas":{}}}"""
+    private fun referencedParameterSpec(
+        required: Boolean,
+        placement: ReferencePlacement,
+        pathInlineRequired: Boolean? = null,
+    ): String {
+        val reference = """{"${'$'}ref":"#/components/parameters/Tenant"}"""
+        val inline = pathInlineRequired?.let {
+            """{"name":"tenant","in":"query","required":$it,"schema":{"type":"string"}}"""
+        }
+        val pathParameters = when {
+            inline != null -> """"parameters":[$inline],"""
+            placement == ReferencePlacement.PATH -> """"parameters":[$reference],"""
+            else -> ""
+        }
+        val operationParameters = if (placement == ReferencePlacement.OPERATION) """"parameters":[$reference],""" else ""
+        return """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{"/orders":{$pathParameters"get":{$operationParameters"responses":{"200":{"description":"ok"}}}}},"components":{"parameters":{"Tenant":{"name":"tenant","in":"query","required":$required,"schema":{"type":"string"}}},"schemas":{}}}"""
+    }
+    private fun missingParameterReferenceSpec() =
+        """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{"/orders":{"parameters":[{"${'$'}ref":"#/components/parameters/Missing"}],"get":{"responses":{"200":{"description":"ok"}}}}},"components":{"parameters":{},"schemas":{}}}"""
+    private fun externalParameterReferenceSpec() =
+        """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{"/orders":{"get":{"parameters":[{"${'$'}ref":"https://contracts.invalid/parameters.json#/Tenant"}],"responses":{"200":{"description":"ok"}}}}},"components":{"schemas":{}}}"""
+    private fun cyclicParameterReferenceSpec() =
+        """{"openapi":"3.0.3","info":{"title":"test","version":"1"},"paths":{"/orders":{"get":{"parameters":[{"${'$'}ref":"#/components/parameters/First"}],"responses":{"200":{"description":"ok"}}}}},"components":{"parameters":{"First":{"${'$'}ref":"#/components/parameters/Second"},"Second":{"${'$'}ref":"#/components/parameters/First"}},"schemas":{}}}"""
     private fun swaggerSchemaSpec(schema: String) =
         """{"swagger":"2.0","info":{"title":"test","version":"1"},"produces":["application/json"],"paths":{"/orders":{"get":{"responses":{"200":{"description":"ok","schema":{"${'$'}ref":"#/definitions/Order"}}}}}},"definitions":{"Order":$schema}}"""
     private fun swaggerOperationSpec(responses: String) =
         """{"swagger":"2.0","info":{"title":"test","version":"1"},"produces":["application/json"],"paths":{"/orders":{"get":{"responses":{$responses}}}},"definitions":{}}"""
+    private fun swaggerReferencedParameterSpec(
+        required: Boolean,
+        placement: ReferencePlacement,
+        operationInlineRequired: Boolean? = null,
+    ): String {
+        val reference = """{"${'$'}ref":"#/parameters/Tenant"}"""
+        val inline = operationInlineRequired?.let {
+            """{"name":"tenant","in":"query","required":$it,"type":"string"}"""
+        }
+        val pathParameters = if (placement == ReferencePlacement.PATH) """"parameters":[$reference],""" else ""
+        val operationParameters = when {
+            inline != null -> """"parameters":[$inline],"""
+            placement == ReferencePlacement.OPERATION -> """"parameters":[$reference],"""
+            else -> ""
+        }
+        return """{"swagger":"2.0","info":{"title":"test","version":"1"},"produces":["application/json"],"paths":{"/orders":{$pathParameters"get":{$operationParameters"responses":{"200":{"description":"ok"}}}}},"parameters":{"Tenant":{"name":"tenant","in":"query","required":$required,"type":"string"}},"definitions":{}}"""
+    }
+
+    private enum class ReferencePlacement { PATH, OPERATION }
 
     private fun assertUnknownSnapshot(diff: com.servicegraph.catalog.revision.dto.OpenApiRevisionDiff, reason: String) {
         assertThat(diff.available).isTrue()

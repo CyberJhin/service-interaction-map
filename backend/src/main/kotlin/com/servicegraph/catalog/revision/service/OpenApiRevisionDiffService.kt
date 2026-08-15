@@ -85,15 +85,24 @@ class OpenApiRevisionDiffService(
         val changedOpenApi = libraryDiff.getOrNull()
         val operationChanges = elementChanges(
             elementType = "OPERATION",
-            before = operations(before.sourceTree),
-            after = operations(after.sourceTree),
+            before = before.operations,
+            after = after.operations,
         ) { key, status -> operationCompatibility(key, status, changedOpenApi, libraryFailure) }
         val schemaChanges = elementChanges(
             elementType = "SCHEMA",
             before = schemas(before.sourceTree),
             after = schemas(after.sourceTree),
         ) { key, status -> schemaCompatibility(key, status, before.canonicalTree, after.canonicalTree, libraryFailure) }
-        val changes = operationChanges + schemaChanges
+        val operationEvidence = operationChanges.flatMap { change -> change.fieldChanges.map { it.pointer } }.toSet()
+        val globalChanges = elementChanges(
+            elementType = "GLOBAL",
+            before = globals(before.sourceTree),
+            after = globals(after.sourceTree),
+        ) { _, _ -> unknown(libraryFailure ?: GLOBAL_CHANGE_UNCLASSIFIED) }.filterNot { change ->
+            change.key.startsWith("parameter:") && change.fieldChanges.isNotEmpty() &&
+                change.fieldChanges.all { it.pointer in operationEvidence }
+        }
+        val changes = operationChanges + schemaChanges + globalChanges
         val visibleChanges = if (libraryFailure != null && changes.isEmpty()) {
             listOf(unknownElement("DOCUMENT", "OpenAPI document", libraryFailure))
         } else changes
@@ -112,6 +121,13 @@ class OpenApiRevisionDiffService(
         val sourceTree = runCatching { readTree(raw) }
             .getOrElse { return SnapshotState.Failed(document, SNAPSHOT_MALFORMED) }
         if (!sourceTree.isObject) return SnapshotState.Failed(document, SNAPSHOT_MALFORMED)
+        if (containsRemoteReference(sourceTree)) {
+            return SnapshotState.Failed(document, REMOTE_REFERENCE_UNSUPPORTED)
+        }
+        val operationProjection = operations(sourceTree)
+        if (operationProjection.failure != null) {
+            return SnapshotState.Failed(document, operationProjection.failure)
+        }
 
         val swaggerVersion = sourceTree.path("swagger").asText()
         val openApiVersion = sourceTree.path("openapi").asText()
@@ -127,10 +143,10 @@ class OpenApiRevisionDiffService(
                 .getOrElse { return SnapshotState.Failed(document, SWAGGER_CONVERSION_FAILED) }
             val canonicalTree = runCatching { mapper.readTree(canonicalRaw) }
                 .getOrElse { return SnapshotState.Failed(document, SWAGGER_CONVERSION_FAILED) }
-            return SnapshotState.Ready(document, sourceTree, canonicalTree, canonicalRaw)
+            return SnapshotState.Ready(document, sourceTree, canonicalTree, canonicalRaw, operationProjection.operations)
         }
         if (!openApiVersion.startsWith("3.")) return SnapshotState.Failed(document, SNAPSHOT_UNSUPPORTED)
-        return SnapshotState.Ready(document, sourceTree, sourceTree, raw)
+        return SnapshotState.Ready(document, sourceTree, sourceTree, raw, operationProjection.operations)
     }
 
     private fun snapshotFailure(before: SnapshotState, after: SnapshotState): ContractElementChange {
@@ -224,8 +240,15 @@ class OpenApiRevisionDiffService(
         return runCatching {
             val oldIsolated = isolateSchema(before, after, key, useAfter = false)
             val newIsolated = isolateSchema(before, after, key, useAfter = true)
-            OpenApiCompare.fromContents(mapper.writeValueAsString(oldIsolated), mapper.writeValueAsString(newIsolated))
-                .isChanged().toClassification()
+            val result = OpenApiCompare.fromContents(
+                mapper.writeValueAsString(oldIsolated),
+                mapper.writeValueAsString(newIsolated),
+            ).isChanged()
+            if (result == DiffResult.NO_CHANGES && status == IntegrationChangeStatus.MODIFIED) {
+                unknown(SCHEMA_CHANGE_UNCLASSIFIED)
+            } else {
+                result.toClassification()
+            }
         }.getOrElse { unknown(LIBRARY_FAILURE) }
     }
 
@@ -292,49 +315,132 @@ class OpenApiRevisionDiffService(
         )
     }
 
-    private fun operations(root: JsonNode): Map<String, ElementView> = buildMap {
-        root.path("paths").fields().forEach { (path, pathItem) ->
-            val pathParameters = parameters(root, pathItem.path("parameters"), "/paths/${escape(path)}/parameters")
-            pathItem.fields().forEach { (method, operation) ->
-                if (method.lowercase() !in HTTP_METHODS || !operation.isObject) return@forEach
-                val operationParameters = parameters(
+    private fun operations(root: JsonNode): OperationProjection {
+        val issues = mutableListOf<String>()
+        val result = buildMap {
+            root.path("paths").fields().forEach { (path, pathItem) ->
+                val pathParameters = parameters(
                     root,
-                    operation.path("parameters"),
-                    "/paths/${escape(path)}/${escape(method)}/parameters",
+                    pathItem.path("parameters"),
+                    "/paths/${escape(path)}/parameters",
+                    issues,
                 )
-                val effective = linkedMapOf<String, LocatedParameter>()
-                pathParameters.forEach { effective[it.identity] = it }
-                operationParameters.forEach { effective[it.identity] = it }
-                val projected = operation.deepCopy<ObjectNode>()
-                if (effective.isNotEmpty() || operation.has("parameters") || pathItem.has("parameters")) {
-                    val array = mapper.createArrayNode()
-                    effective.values.forEach { array.add(it.node) }
-                    projected.set<JsonNode>("parameters", array)
+                pathItem.fields().forEach { (method, operation) ->
+                    if (method.lowercase() !in HTTP_METHODS || !operation.isObject) return@forEach
+                    val operationParameters = parameters(
+                        root,
+                        operation.path("parameters"),
+                        "/paths/${escape(path)}/${escape(method)}/parameters",
+                        issues,
+                    )
+                    val effective = linkedMapOf<String, LocatedParameter>()
+                    pathParameters.forEach { effective[it.identity] = it }
+                    operationParameters.forEach { effective[it.identity] = it }
+                    val projected = operation.deepCopy<ObjectNode>()
+                    if (effective.isNotEmpty() || operation.has("parameters") || pathItem.has("parameters")) {
+                        val array = mapper.createArrayNode()
+                        effective.values.forEach { array.add(it.node) }
+                        projected.set<JsonNode>("parameters", array)
+                    }
+                    put(
+                        "${method.uppercase()} $path",
+                        ElementView(
+                            node = projected,
+                            pointerBase = "/paths/${escape(path)}/${escape(method)}",
+                            parameterPointers = effective.values.map(LocatedParameter::targetPointer),
+                        ),
+                    )
                 }
-                put(
-                    "${method.uppercase()} $path",
-                    ElementView(
-                        node = projected,
-                        pointerBase = "/paths/${escape(path)}/${escape(method)}",
-                        parameterPointers = effective.values.map(LocatedParameter::pointer),
-                    ),
-                )
+            }
+        }
+        return OperationProjection(result, issues.firstOrNull())
+    }
+
+    private fun parameters(
+        root: JsonNode,
+        node: JsonNode,
+        pointerBase: String,
+        issues: MutableList<String>,
+    ): List<LocatedParameter> {
+        if (!node.isArray) return emptyList()
+        return node.mapIndexedNotNull { index, parameter ->
+            val usagePointer = "$pointerBase/$index"
+            when (val resolution = resolveParameter(root, parameter, usagePointer)) {
+                is ParameterResolution.Failed -> {
+                    issues += resolution.reason
+                    null
+                }
+                is ParameterResolution.Ready -> {
+                    val name = resolution.node.path("name").asText()
+                    val location = resolution.node.path("in").asText()
+                    if (name.isBlank() || location.isBlank()) {
+                        issues += PARAMETER_REFERENCE_UNRESOLVED
+                        null
+                    } else {
+                        LocatedParameter(
+                            identity = "$name|$location",
+                            node = resolution.node,
+                            usagePointer = usagePointer,
+                            targetPointer = resolution.targetPointer,
+                        )
+                    }
+                }
             }
         }
     }
 
-    private fun parameters(root: JsonNode, node: JsonNode, pointerBase: String): List<LocatedParameter> =
-        if (!node.isArray) emptyList() else node.mapIndexed { index, parameter ->
-            val reference = parameter.path("\$ref").asText()
-            val resolved = reference.takeIf { it.startsWith("#/") }
-                ?.let { root.at(it.removePrefix("#")) }
-                ?.takeUnless(JsonNode::isMissingNode)
-                ?: parameter
-            val name = resolved.path("name").asText()
-            val location = resolved.path("in").asText()
-            val identity = if (name.isNotBlank() && location.isNotBlank()) "$name|$location" else "ref:$reference"
-            LocatedParameter(identity, parameter, "$pointerBase/$index")
+    private fun resolveParameter(root: JsonNode, parameter: JsonNode, usagePointer: String): ParameterResolution {
+        var current = parameter
+        var targetPointer = usagePointer
+        val visited = mutableSetOf<String>()
+        while (current.has("\$ref")) {
+            val reference = current.path("\$ref").asText()
+            if (!reference.startsWith("#/")) return ParameterResolution.Failed(REMOTE_REFERENCE_UNSUPPORTED)
+            val pointer = reference.removePrefix("#")
+            if (!visited.add(pointer)) return ParameterResolution.Failed(PARAMETER_REFERENCE_CYCLIC)
+            val resolved = root.at(pointer)
+            if (resolved.isMissingNode || !resolved.isObject) {
+                return ParameterResolution.Failed(PARAMETER_REFERENCE_UNRESOLVED)
+            }
+            current = resolved
+            targetPointer = pointer
         }
+        return ParameterResolution.Ready(current, targetPointer)
+    }
+
+    private fun containsRemoteReference(node: JsonNode): Boolean = when {
+        node.isObject -> node.fields().asSequence().any { (name, value) ->
+            (name == "\$ref" && value.isTextual && !value.asText().startsWith("#/")) || containsRemoteReference(value)
+        }
+        node.isArray -> node.any(::containsRemoteReference)
+        else -> false
+    }
+
+    private fun globals(root: JsonNode): Map<String, ElementView> = buildMap {
+        if (root.has("security")) put("security", ElementView(root.path("security"), "/security"))
+        val swagger2 = root.path("swagger").asText() == "2.0"
+        if (swagger2) {
+            globalContainer(root.path("securityDefinitions"), "securityScheme", "/securityDefinitions", this)
+            globalContainer(root.path("parameters"), "parameter", "/parameters", this)
+            globalContainer(root.path("responses"), "response", "/responses", this)
+        } else {
+            val components = root.path("components")
+            globalContainer(components.path("securitySchemes"), "securityScheme", "/components/securitySchemes", this)
+            globalContainer(components.path("headers"), "header", "/components/headers", this)
+            globalContainer(components.path("parameters"), "parameter", "/components/parameters", this)
+        }
+    }
+
+    private fun globalContainer(
+        container: JsonNode,
+        kind: String,
+        pointerBase: String,
+        target: MutableMap<String, ElementView>,
+    ) {
+        container.fields().forEach { (name, node) ->
+            target["$kind:$name"] = ElementView(node, "$pointerBase/${escape(name)}")
+        }
+    }
 
     private fun schemas(root: JsonNode): Map<String, ElementView> {
         val swagger2 = root.path("swagger").asText() == "2.0"
@@ -382,6 +488,7 @@ class OpenApiRevisionDiffService(
             val sourceTree: JsonNode,
             val canonicalTree: JsonNode,
             val canonicalRaw: String,
+            val operations: Map<String, ElementView>,
         ) : SnapshotState
 
         data class Failed(val document: OpenApiDocument?, val reason: String) : SnapshotState
@@ -407,7 +514,18 @@ class OpenApiRevisionDiffService(
         }
     }
 
-    private data class LocatedParameter(val identity: String, val node: JsonNode, val pointer: String)
+    private sealed interface ParameterResolution {
+        data class Ready(val node: JsonNode, val targetPointer: String) : ParameterResolution
+        data class Failed(val reason: String) : ParameterResolution
+    }
+
+    private data class OperationProjection(val operations: Map<String, ElementView>, val failure: String?)
+    private data class LocatedParameter(
+        val identity: String,
+        val node: JsonNode,
+        val usagePointer: String,
+        val targetPointer: String,
+    )
     private data class Classification(val compatibility: ContractCompatibility, val reason: String)
 
     private companion object {
@@ -418,5 +536,10 @@ class OpenApiRevisionDiffService(
         const val SNAPSHOT_UNSUPPORTED = "Stored snapshot has an unsupported OpenAPI version"
         const val SWAGGER_CONVERSION_FAILED = "Swagger 2.0 snapshot could not be normalized completely"
         const val LIBRARY_FAILURE = "openapi-diff could not classify the stored snapshots safely"
+        const val REMOTE_REFERENCE_UNSUPPORTED = "Remote OpenAPI references are not resolved during integration review"
+        const val PARAMETER_REFERENCE_UNRESOLVED = "A local parameter reference cannot be resolved safely"
+        const val PARAMETER_REFERENCE_CYCLIC = "A cyclic parameter reference cannot be resolved safely"
+        const val GLOBAL_CHANGE_UNCLASSIFIED = "openapi-diff does not expose a dedicated verdict for this global contract change"
+        const val SCHEMA_CHANGE_UNCLASSIFIED = "openapi-diff did not expose a semantic verdict for this structural schema change"
     }
 }

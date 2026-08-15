@@ -400,6 +400,18 @@ Security and compatibility hardening verification on 2026-08-15:
 - `git diff --check` and `docker compose config` passed; Docker Compose emitted
   only the known sandbox warning while reading the user-level Docker config.
 
+Parameter-reference and complex-spec hardening verification on 2026-08-15:
+
+- backend: 131 tests passed with no failures or skips; exact regressions cover
+  OpenAPI 3 and Swagger 2 path/operation parameter refs, target pointers,
+  overrides, missing/remote/cyclic refs, global contract changes and the
+  fixture-based complex/large specification matrix;
+- frontend: clean `npm ci` completed, 70 tests in 22 files passed, ESLint
+  reported no errors, and the production TypeScript/Vite build passed;
+- `git diff --check` and `docker compose config` passed;
+- npm emitted a non-blocking warning that this workstation's registry is
+  configured over plaintext HTTP; this is an external environment setting.
+
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,
 persistence, interactive visualization, correction workflows, export, and

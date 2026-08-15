@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "name": "nested-schema-ref",
+      "version": "3.0.3",
+      "changedSchema": "Identifier",
+      "expected": "BREAKING",
+      "beforeSchemas": {
+        "Root": {"type": "object", "properties": {"customer": {"$ref": "#/components/schemas/Customer"}}},
+        "Customer": {"type": "object", "properties": {"id": {"$ref": "#/components/schemas/Identifier"}}},
+        "Identifier": {"type": "string"}
+      },
+      "afterSchemas": {
+        "Root": {"type": "object", "properties": {"customer": {"$ref": "#/components/schemas/Customer"}}},
+        "Customer": {"type": "object", "properties": {"id": {"$ref": "#/components/schemas/Identifier"}}},
+        "Identifier": {"type": "integer"}
+      }
+    },
+    {
+      "name": "array-of-refs",
+      "version": "3.0.3",
+      "changedSchema": "Item",
+      "expected": "BREAKING",
+      "beforeSchemas": {
+        "Root": {"type": "array", "items": {"$ref": "#/components/schemas/Item"}},
+        "Item": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}
+      },
+      "afterSchemas": {
+        "Root": {"type": "array", "items": {"$ref": "#/components/schemas/Item"}},
+        "Item": {"type": "object", "required": ["code"], "properties": {"code": {"type": "integer"}}}
+      }
+    },
+    {
+      "name": "all-of",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {
+        "Base": {"type": "object", "properties": {"id": {"type": "string"}}},
+        "Root": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}]}
+      },
+      "afterSchemas": {
+        "Base": {"type": "object", "properties": {"id": {"type": "string"}}},
+        "Root": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"type": "object", "required": ["state"], "properties": {"state": {"type": "integer"}}}]}
+      }
+    },
+    {
+      "name": "one-of",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {"Root": {"oneOf": [{"type": "string"}, {"type": "integer"}]}},
+      "afterSchemas": {"Root": {"oneOf": [{"type": "string"}]}}
+    },
+    {
+      "name": "any-of",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {"Root": {"anyOf": [{"type": "string"}, {"type": "integer"}]}},
+      "afterSchemas": {"Root": {"anyOf": [{"type": "string"}]}}
+    },
+    {
+      "name": "additional-properties",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {"Root": {"type": "object", "additionalProperties": {"type": "string"}}},
+      "afterSchemas": {"Root": {"type": "object", "additionalProperties": {"type": "integer"}}}
+    },
+    {
+      "name": "discriminator",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {
+        "Root": {"oneOf": [{"$ref": "#/components/schemas/Cat"}, {"$ref": "#/components/schemas/Dog"}], "discriminator": {"propertyName": "kind", "mapping": {"cat": "#/components/schemas/Cat", "dog": "#/components/schemas/Dog"}}},
+        "Cat": {"type": "object", "properties": {"kind": {"type": "string"}}},
+        "Dog": {"type": "object", "properties": {"kind": {"type": "string"}}}
+      },
+      "afterSchemas": {
+        "Root": {"oneOf": [{"$ref": "#/components/schemas/Cat"}], "discriminator": {"propertyName": "kind", "mapping": {"cat": "#/components/schemas/Cat"}}},
+        "Cat": {"type": "object", "properties": {"kind": {"type": "string"}}},
+        "Dog": {"type": "object", "properties": {"kind": {"type": "string"}}}
+      }
+    },
+    {
+      "name": "cyclic-local-schema-ref",
+      "version": "3.0.3",
+      "changedSchema": "Root",
+      "expected": "BREAKING",
+      "beforeSchemas": {"Root": {"type": "object", "properties": {"value": {"type": "string"}, "next": {"$ref": "#/components/schemas/Root"}}}},
+      "afterSchemas": {"Root": {"type": "object", "properties": {"value": {"type": "integer"}, "next": {"$ref": "#/components/schemas/Root"}}}}
+    },
+    {
+      "name": "openapi-3-1",
+      "version": "3.1.0",
+      "changedSchema": "Root",
+      "expected": "UNKNOWN",
+      "beforeSchemas": {"Root": {"type": "object", "properties": {"value": {"type": ["string", "null"]}}}},
+      "afterSchemas": {"Root": {"type": "object", "properties": {"value": {"type": ["integer", "null"]}}}}
+    }
+  ]
+}

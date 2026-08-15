@@ -51,17 +51,28 @@ Review перечисляет каждый найденный файл `config.*
 
 Семантическая оценка берётся только из
 `org.openapitools.openapidiff:openapi-diff-core:2.1.7`. Структурный слой
-формирует evidence по исходному документу. Path-level параметры входят в каждую
-операцию; параметр операции с той же парой `name + in` переопределяет параметр
-path item. Поэтому pointer остаётся исходным (`/definitions/...` для Swagger и
-реальный `/paths/.../parameters/N` для path-level параметра), а не указывает на
-временное canonical-представление.
+отвечает только за normalization, effective parameters, evidence и безопасный
+export. Path-level параметры входят в каждую операцию; параметр операции с той
+же парой `name + in` переопределяет параметр path item. Локальные parameter
+`$ref` (`#/components/parameters/...` и Swagger `#/parameters/...`) разворачиваются
+в resolved content без внешнего I/O. Для inline параметра pointer ведёт в
+`/paths/.../parameters/N`, а для изменения target `$ref` — в реальный
+`/components/parameters/...` или `/parameters/...`.
+
+Missing и циклические local parameter refs дают безопасный `UNKNOWN`. Remote
+`$ref` не загружается по сети и также даёт `UNKNOWN` до запуска converter/diff.
+Root-level `security`, `components.securitySchemes`, reusable headers и reusable
+parameters проходят отдельный structural audit. Если изменение уже доказано у
+effective operation, повторный `GLOBAL` не создаётся; в остальных случаях оно
+остаётся видимым `GLOBAL · UNKNOWN`, поскольку openapi-diff не предоставляет
+выделенный verdict для этого элемента.
 
 Каждое изменение получает один из результатов:
 
 - `BREAKING` — существующий потребитель может перестать работать;
-- `COMPATIBLE` — изменение обратно совместимо, включая изменения только
-  `summary`, `description`, `operationId`, examples и vendor extensions;
+- `COMPATIBLE` — openapi-diff подтвердил обратную совместимость; metadata-only
+  изменения операций обычно относятся сюда, но неподдержанная конструкция не
+  считается совместимой только потому, что библиотека её не распознала;
 - `UNKNOWN` — снимок недоступен, повреждён или библиотека не смогла надёжно
   классифицировать изменение.
 
@@ -73,6 +84,13 @@ path item) и request body, response headers, типы и enum, а также д
 `SNAPSHOT · UNKNOWN`, безопасную причину и доступную metadata, остальные сервисы
 продолжают сравниваться. `UNKNOWN` входит в summary. `available=false`
 используется только когда отсутствует завершённая collection одной из версий.
+
+Fixture-матрица дополнительно покрывает nested schema refs, arrays of refs,
+`allOf`, `oneOf`, `anyOf`, `additionalProperties`, discriminator, циклические
+локальные schema refs, OpenAPI 3.1 и сложный Swagger 2.0 с body,
+`consumes`/`produces`, response headers и definitions. OpenAPI 3.1 принимается,
+но проверенный union `type` не классифицируется текущим openapi-diff 2.1.7 и
+поэтому явно возвращается как `UNKNOWN`, а не `COMPATIBLE`.
 
 ## Ручное покрытие, focused graph и экспорт
 
@@ -100,6 +118,9 @@ PEM private keys заменяются безопасным placeholder. JSON Poi
 - Полный contract diff возможен только между двумя сохранёнными снимками OpenAPI.
 - Сложные изменения OpenAPI, для которых нет однозначного ответа библиотеки,
   остаются `UNKNOWN` и требуют экспертного review.
+- Integration Change Review помогает находить изменения, но не является
+  абсолютным доказательством API governance для всех расширений и dialects
+  OpenAPI/JSON Schema.
 
 ## Запуск и проверка
 
