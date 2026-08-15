@@ -2,15 +2,19 @@ package com.servicegraph.catalog.revision.controller
 
 import com.servicegraph.catalog.access.service.CatalogAccessService
 import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
+import com.servicegraph.catalog.revision.dto.ManualCoverageHistoryEntry
 import com.servicegraph.catalog.revision.dto.UpdateManualCoverageRequest
 import com.servicegraph.catalog.revision.model.ManualCoverage
 import com.servicegraph.catalog.revision.service.CatalogRevisionService
+import com.servicegraph.catalog.revision.service.IntegrationReviewReportService
 import com.servicegraph.catalog.revision.service.ManualCoverageService
 import com.servicegraph.openapi.dto.OpenApiCollectionResponse
 import com.servicegraph.openapi.dto.toResponse
 import com.servicegraph.openapi.service.ManualOpenApiSnapshotService
 import jakarta.validation.Valid
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -29,6 +33,7 @@ class IntegrationReviewController(
     private val access: CatalogAccessService,
     private val coverage: ManualCoverageService,
     private val manualOpenApiSnapshots: ManualOpenApiSnapshotService,
+    private val reports: IntegrationReviewReportService,
 ) {
     @GetMapping("/compare")
     fun compare(
@@ -65,9 +70,24 @@ class IntegrationReviewController(
     fun coverageHistory(
         @PathVariable catalogId: String,
         @PathVariable coverageId: String,
-    ): List<ManualCoverage> {
+    ): List<ManualCoverageHistoryEntry> {
         access.requireViewer(catalogId)
         return coverage.history(catalogId, coverageId)
+    }
+
+    @GetMapping("/compare/export")
+    fun export(
+        @PathVariable catalogId: String,
+        @RequestParam from: String,
+        @RequestParam to: String,
+        @RequestParam format: String,
+    ): ResponseEntity<ByteArray> {
+        access.requireViewer(catalogId)
+        val report = reports.render(catalogId, from, to, format)
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(report.contentType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.fileName + "\"")
+            .body(report.content)
     }
 
     @PostMapping("/{revisionId}/openapi-snapshots", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])

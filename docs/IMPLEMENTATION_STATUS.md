@@ -20,6 +20,7 @@ Last updated: 2026-08-04
 | 12 | Private and shared saved maps | Complete |
 | 13 | Collaboration and saved-map history | Complete |
 | 14 | Centralized OpenAPI contracts for REST relations | Complete in feature branch |
+| 15 | Production-grade Integration Change Review | Complete in feature branch |
 
 ## Stage 1 acceptance checklist
 
@@ -366,6 +367,28 @@ OpenAPI contract verification on 2026-08-04 (latest follow-up):
 - manual isolated-Docker regression verified non-blocking catalog import, `REST · N`
   edge labels, collection journal error states and the unavailable-contract side panel;
 - production Compose images rebuilt successfully and the application health checks passed.
+
+## Stage 15: production-grade Integration Change Review
+
+- [x] Every discovered `config.*` receives a file-level parser status, reason,
+  diagnostics and extracted REST/binding counts.
+- [x] Raw stored OpenAPI snapshots are classified with openapi-diff as
+  `BREAKING`, `COMPATIBLE` or `UNKNOWN` with exact evidence.
+- [x] Removed relations focus the source revision; added/modified relations focus the target.
+- [x] Manual coverage has an immutable previous/current history with actor and timestamp.
+- [x] Markdown, escaped HTML and optional JSON reports are rendered by the backend.
+- [x] Fixture v1/v2 integration regression covers REST, messaging, malformed YAML,
+  redaction-at-rest, coverage history, OpenAPI compatibility and safe exports.
+- [x] The dependency decision is recorded in ADR 0014.
+
+Verification on 2026-08-15:
+
+- backend: 108 tests passed, including the OpenAPI compatibility matrix, parser
+  coverage, report escaping and the complete fixture v1→v2 API flow;
+- frontend: 70 tests in 22 files passed; ESLint reported no errors;
+- strict TypeScript and the Vite production build passed;
+- Compose configuration validation passed (the local Docker CLI emitted only a
+  warning that its user-level config file was inaccessible in the test sandbox).
 
 The implementation covers the staged MVP scope from parsing and explicit
 diagnostics through resolution, aggregated relations, BFS graph queries,

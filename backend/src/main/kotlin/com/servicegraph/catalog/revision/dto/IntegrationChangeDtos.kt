@@ -3,6 +3,7 @@ package com.servicegraph.catalog.revision.dto
 import com.servicegraph.catalog.graph.model.RelationConfidence
 import com.servicegraph.catalog.graph.model.RelationProtocol
 import com.servicegraph.parsing.model.Diagnostic
+import com.servicegraph.parsing.model.ParserFileCoverage
 import com.servicegraph.parsing.model.SourceRef
 
 enum class IntegrationChangeStatus { ADDED, REMOVED, MODIFIED, UNCHANGED }
@@ -74,6 +75,7 @@ data class ParserCoverageResponse(
     val unresolvedItems: Int,
     val ambiguousItems: Int,
     val diagnosticsByCode: Map<String, Int>,
+    val files: List<ParserFileCoverage>,
 )
 
 data class TechnicalObligation(

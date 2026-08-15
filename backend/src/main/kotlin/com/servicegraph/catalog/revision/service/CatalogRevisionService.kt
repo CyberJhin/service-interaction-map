@@ -137,20 +137,20 @@ class CatalogRevisionService(
         val parsing = catalog.parsingResult
         val diagnostics = catalog.graph?.diagnostics ?: parsing?.diagnostics.orEmpty()
         val counts = diagnostics.groupingBy { it.code }.eachCount().toSortedMap()
-        val ignored = diagnostics.filter { it.code == "MULTIPLE_CONFIG_FILES" }
-            .sumOf { (it.context["ignored"] as? Collection<*>)?.size ?: 0 }
+        val files = parsing?.fileCoverage.orEmpty()
         return ParserCoverageResponse(
-            configFiles = catalog.summary?.yamlFiles ?: 0,
+            configFiles = if (files.isEmpty()) catalog.summary?.yamlFiles ?: 0 else files.size,
             recognizedServices = parsing?.services?.size ?: 0,
             recognizedRestIntegrations = parsing?.restIntegrations?.size ?: 0,
             recognizedMessageBindings = parsing?.messageBindings?.size ?: 0,
-            ignoredConfigFiles = ignored,
-            malformedYamlFiles = counts["YAML_PARSE_ERROR"] ?: 0,
+            ignoredConfigFiles = files.count { it.status.name == "IGNORED" },
+            malformedYamlFiles = files.count { it.status.name == "MALFORMED" },
             unresolvedItems = diagnostics.count {
                 it.code.contains("UNRESOLVED") || it.code.startsWith("UNKNOWN_")
             },
             ambiguousItems = diagnostics.count { it.code.contains("AMBIGUOUS") },
             diagnosticsByCode = counts,
+            files = files,
         )
     }
 

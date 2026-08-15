@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, CheckCircle2, Download, ExternalLink, FileArchive, Search, UploadCloud } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Download, ExternalLink, FileArchive, History, Search, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { api, ApiError } from '../lib/api'
+import { buildIntegrationFocusUrl } from '../lib/integrationFocus'
 import type { CatalogRevisionComparison, CoverageStatus, IntegrationChange, IntegrationChangeStatus, ManualCoverage, ParserCoverage, RelationProtocol } from '../types/api'
 
 const protocolOptions: RelationProtocol[] = ['REST', 'KAFKA', 'RABBITMQ', 'MESSAGING', 'UNKNOWN']
@@ -144,11 +145,12 @@ function ChangeReview({ comparison, filtered, statusFilter, protocolFilter, sear
         <option value="CHANGED">Только изменения</option><option value="ADDED">Добавленные</option><option value="REMOVED">Удалённые</option><option value="MODIFIED">Изменённые</option><option value="UNCHANGED">Без изменений</option>
       </select>
       <select value={protocolFilter} onChange={(event) => onProtocol(event.target.value as 'ALL' | RelationProtocol)}><option value="ALL">Все протоколы</option>{protocolOptions.map((value) => <option key={value}>{value}</option>)}</select>
-      <button className="secondary-button" onClick={() => downloadReview(comparison, 'json')}><Download size={15} /> JSON</button>
-      <button className="secondary-button" onClick={() => downloadReview(comparison, 'md')}><Download size={15} /> Markdown</button>
+      <button className="secondary-button" onClick={() => void downloadReview(catalogId, comparison, 'json')}><Download size={15} /> JSON</button>
+      <button className="secondary-button" onClick={() => void downloadReview(catalogId, comparison, 'markdown')}><Download size={15} /> Markdown</button>
+      <button className="secondary-button" onClick={() => void downloadReview(catalogId, comparison, 'html')}><Download size={15} /> HTML</button>
     </div>
     <div className="change-review__body">
-      <div className="integration-change-list">{filtered.length ? filtered.map((change) => <IntegrationChangeCard key={change.stableIdentity} change={change} catalogId={catalogId} revisionId={comparison.toRevision.id} coverage={coverage.find((item) => item.integrationIdentity === change.stableIdentity)} canEdit={canEdit} coveragePending={coveragePending} onCoverage={onCoverage} />) : <div className="empty-state">По выбранным фильтрам изменений нет.</div>}</div>
+      <div className="integration-change-list">{filtered.length ? filtered.map((change) => <IntegrationChangeCard key={change.stableIdentity} change={change} catalogId={catalogId} revisionId={change.status === 'REMOVED' ? comparison.fromRevision.id : comparison.toRevision.id} coverage={coverage.find((item) => item.integrationIdentity === change.stableIdentity)} canEdit={canEdit} coveragePending={coveragePending} onCoverage={onCoverage} />) : <div className="empty-state">По выбранным фильтрам изменений нет.</div>}</div>
       <aside className="change-review__aside">
         {canEdit && <OpenApiSnapshotUpload catalogId={catalogId} revisionId={comparison.toRevision.id} revisionNumber={comparison.toRevision.number} />}
         <ContractDiffPanel diff={comparison.openApiDiff} />
@@ -186,16 +188,15 @@ function OpenApiSnapshotUpload({ catalogId, revisionId, revisionNumber }: { cata
 
 function ContractDiffPanel({ diff }: { diff: CatalogRevisionComparison['openApiDiff'] }) {
   if (!diff.available) return <section className="contract-diff-panel is-unavailable"><h3>OpenAPI contract diff</h3><p>{diff.message}</p><small>Удалённый сбор не запускается автоматически из review.</small></section>
-  return <section className="contract-diff-panel"><h3>OpenAPI contract diff</h3><div className="contract-diff-summary"><strong>{diff.summary.breakingChanges}</strong><span>breaking</span><strong>{diff.summary.elementsModified}</strong><span>изменено</span></div>
+  return <section className="contract-diff-panel"><h3>OpenAPI contract diff</h3><div className="contract-diff-summary"><strong>{diff.summary.breakingChanges}</strong><span>breaking</span><strong>{diff.summary.compatibleChanges}</strong><span>compatible</span><strong>{diff.summary.unknownChanges}</strong><span>unknown</span></div>
     <p>{diff.summary.servicesCompared} сервисов · snapshots {diff.fromCollectionId} → {diff.toCollectionId}</p>
-    <div className="contract-service-list">{diff.services.filter((service) => service.changes.length).map((service) => <details key={service.serviceId}><summary>{service.serviceId} · {service.changes.length}</summary>{service.changes.map((change) => <article key={`${change.elementType}-${change.key}`} className={change.breaking ? 'is-breaking' : ''}><strong>{change.status} · {change.elementType}</strong><code>{change.key}</code>{change.fieldChanges.map((field) => <div key={field.pointer}><span>{field.breaking ? 'BREAKING' : 'change'} · {field.pointer}</span><Value value={field.beforeValue} /><ArrowRight size={11} /><Value value={field.afterValue} />{field.classificationReason && <small>{field.classificationReason}</small>}</div>)}</article>)}</details>)}</div>
+    <div className="contract-service-list">{diff.services.filter((service) => service.changes.length).map((service) => <details key={service.serviceId}><summary>{service.serviceId} · {service.changes.length}</summary>{service.changes.map((change) => <article key={`${change.elementType}-${change.key}`} className={`compatibility compatibility--${change.compatibility.toLowerCase()}`}><strong>{change.compatibility} · {change.status} · {change.elementType}</strong><code>{change.key}</code>{change.classificationReason && <small>{change.classificationReason}</small>}{change.fieldChanges.map((field) => <div key={field.pointer}><span>{field.compatibility} · {field.pointer}</span><Value value={field.beforeValue} /><ArrowRight size={11} /><Value value={field.afterValue} />{field.classificationReason && <small>{field.classificationReason}</small>}</div>)}</article>)}</details>)}</div>
   </section>
 }
 
 function IntegrationChangeCard({ change, catalogId, revisionId, coverage, canEdit, coveragePending, onCoverage }: { change: IntegrationChange; catalogId: string; revisionId: string; coverage?: ManualCoverage; canEdit: boolean; coveragePending: boolean; onCoverage: (body: { integrationIdentity: string; status: CoverageStatus; reference?: string; note?: string }) => Promise<ManualCoverage> }) {
   const snapshot = change.after ?? change.before!
-  const protocol = change.protocol === 'MESSAGING' ? 'MESSAGING' : change.protocol
-  const focusUrl = `/catalogs/${catalogId}/map?root=${encodeURIComponent(snapshot.sourceServiceId)}&depth=2&direction=BOTH&protocols=${protocol}&layout=LAYERED&revisionId=${encodeURIComponent(revisionId)}&focusRelation=${encodeURIComponent(snapshot.relationId)}`
+  const focusUrl = buildIntegrationFocusUrl(catalogId, revisionId, change)
   return <details className={`integration-change integration-change--${change.status.toLowerCase()}`} open={change.status === 'MODIFIED'}>
     <summary><span className="change-status">{statusLabel(change.status)}</span><strong>{snapshot.sourceServiceId} <ArrowRight size={14} /> {snapshot.targetServiceId}</strong><code>{change.protocol}</code><span>{change.fieldChanges.length ? `${change.fieldChanges.length} полей` : ''}</span></summary>
     <div className="integration-change__content">
@@ -203,22 +204,26 @@ function IntegrationChangeCard({ change, catalogId, revisionId, coverage, canEdi
       {change.fieldChanges.length > 0 && <table className="field-change-table"><thead><tr><th>Поле</th><th>Было</th><th>Стало</th></tr></thead><tbody>{change.fieldChanges.map((field) => <tr key={field.field}><th>{fieldLabel(field.field)}</th><td><Value value={field.beforeValue} /></td><td><Value value={field.afterValue} /></td></tr>)}</tbody></table>}
       {change.status !== 'MODIFIED' && <SnapshotFacts snapshot={snapshot} />}
       <div className="change-evidence"><strong>Как определено</strong>{snapshot.evidence.map((source, index) => <code key={`${source.relativeFilePath}-${source.yamlPath}-${index}`}>{source.relativeFilePath} · {source.yamlPath}{source.extractor ? ` · ${source.extractor}` : ''}</code>)}</div>
-      <CoverageEditor identity={change.stableIdentity} value={coverage} canEdit={canEdit} pending={coveragePending} onSave={onCoverage} />
+      <CoverageEditor catalogId={catalogId} identity={change.stableIdentity} value={coverage} canEdit={canEdit} pending={coveragePending} onSave={onCoverage} />
       <Link className="secondary-button" to={focusUrl}>Открыть фрагмент 2 уровня <ExternalLink size={14} /></Link>
     </div>
   </details>
 }
 
-function CoverageEditor({ identity, value, canEdit, pending, onSave }: { identity: string; value?: ManualCoverage; canEdit: boolean; pending: boolean; onSave: (body: { integrationIdentity: string; status: CoverageStatus; reference?: string; note?: string }) => Promise<ManualCoverage> }) {
+function CoverageEditor({ catalogId, identity, value, canEdit, pending, onSave }: { catalogId: string; identity: string; value?: ManualCoverage; canEdit: boolean; pending: boolean; onSave: (body: { integrationIdentity: string; status: CoverageStatus; reference?: string; note?: string }) => Promise<ManualCoverage> }) {
   const [status, setStatus] = useState<CoverageStatus>(value?.status ?? 'UNASSESSED')
   const [reference, setReference] = useState(value?.reference ?? '')
   const [note, setNote] = useState(value?.note ?? '')
+  const [showHistory, setShowHistory] = useState(false)
+  const history = useQuery({ queryKey: ['revision-coverage-history', catalogId, value?.id], queryFn: () => api.revisionCoverageHistory(catalogId, value!.id), enabled: showHistory && Boolean(value) })
   useEffect(() => { setStatus(value?.status ?? 'UNASSESSED'); setReference(value?.reference ?? ''); setNote(value?.note ?? '') }, [value])
   return <section className="coverage-editor"><div><strong>Покрытие проверки</strong>{value && <small>{value.assessedByName} · {new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value.assessedAt))} · v{value.version}</small>}</div>
     <select value={status} disabled={!canEdit} onChange={(event) => setStatus(event.target.value as CoverageStatus)}><option value="UNASSESSED">Не оценено</option><option value="MANUAL">Ручная проверка</option><option value="AUTOMATED">Автоматизировано</option><option value="NOT_APPLICABLE">Не применимо</option></select>
     <input value={reference} disabled={!canEdit} onChange={(event) => setReference(event.target.value)} placeholder="Ссылка или идентификатор проверки" />
     <input value={note} disabled={!canEdit} onChange={(event) => setNote(event.target.value)} placeholder="Комментарий оценившего" />
     {canEdit && <button className="secondary-button" disabled={pending} onClick={() => void onSave({ integrationIdentity: identity, status, reference, note })}>Сохранить оценку</button>}
+    {value && <button className="secondary-button" onClick={() => setShowHistory((visible) => !visible)}><History size={14} /> История оценки</button>}
+    {showHistory && <div className="coverage-history">{history.isPending ? <small>Загружаем историю…</small> : history.data?.map((entry) => <article key={entry.current.version}><strong>v{entry.current.version} · {entry.current.assessedByName}</strong><time>{new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(entry.current.assessedAt))}</time><dl><div><dt>Status</dt><dd>{entry.previous?.status ?? '—'} → {entry.current.status}</dd></div><div><dt>Reference</dt><dd>{entry.previous?.reference ?? '—'} → {entry.current.reference ?? '—'}</dd></div><div><dt>Note</dt><dd>{entry.previous?.note ?? '—'} → {entry.current.note ?? '—'}</dd></div></dl></article>)}</div>}
   </section>
 }
 
@@ -239,22 +244,14 @@ function Coverage({ title, coverage }: { title: string; coverage: ParserCoverage
     <div><dt>REST</dt><dd>{coverage.recognizedRestIntegrations}</dd></div><div><dt>Bindings</dt><dd>{coverage.recognizedMessageBindings}</dd></div>
     <div><dt>Игнорировано</dt><dd>{coverage.ignoredConfigFiles}</dd></div><div><dt>Malformed</dt><dd>{coverage.malformedYamlFiles}</dd></div>
     <div><dt>Unresolved</dt><dd>{coverage.unresolvedItems}</dd></div><div><dt>Ambiguous</dt><dd>{coverage.ambiguousItems}</dd></div>
-  </dl></section>
+  </dl><details className="parser-file-coverage"><summary>Файлы конфигурации · {coverage.files.length}</summary><div>{coverage.files.map((file, index) => <article id={`parser-file-${index}`} key={file.relativePath} className={`parser-file parser-file--${file.status.toLowerCase()}`}><header><code>{file.relativePath}</code><span>{file.status}</span></header><p>{file.reason}</p><dl><div><dt>Сервис</dt><dd>{file.serviceId ?? '—'}</dd></div><div><dt>Выбран</dt><dd>{file.selectedForService ? 'да' : 'нет'}</dd></div><div><dt>REST</dt><dd>{file.restIntegrations}</dd></div><div><dt>Bindings</dt><dd>{file.messageBindings}</dd></div></dl>{file.diagnostics.map((diagnostic, diagnosticIndex) => <div className="parser-file__diagnostic" id={`parser-file-${index}-diagnostic-${diagnosticIndex}`} key={`${diagnostic.code}-${diagnosticIndex}`}><strong>{diagnostic.code} · {diagnostic.severity}</strong><span>{diagnostic.message}</span>{diagnostic.source && <a href={`#parser-file-${index}`}>{diagnostic.source.relativeFilePath} · {diagnostic.source.yamlPath || 'root'}</a>}</div>)}</article>)}</div></details></section>
 }
 
 function SummaryCard({ label, value, tone }: { label: string; value: number; tone: string }) { return <article className={`change-summary change-summary--${tone}`}><strong>{value}</strong><span>{label}</span></article> }
 function statusLabel(status: IntegrationChangeStatus) { return ({ ADDED: 'Добавлено', REMOVED: 'Удалено', MODIFIED: 'Изменено', UNCHANGED: 'Без изменений' })[status] }
 function fieldLabel(field: string) { return ({ baseUrlRaw: 'Base URL', endpointTemplates: 'Endpoint templates', destination: 'Destination / topic / queue', producerGroup: 'Producer group', consumerGroup: 'Consumer group', producerBinder: 'Producer binder', consumerBinder: 'Consumer binder', targetServiceId: 'Целевой сервис', confidence: 'Уверенность', resolutionStrategy: 'Стратегия разрешения', evidence: 'Источник', diagnostics: 'Диагностика', protocol: 'Протокол' } as Record<string, string>)[field] ?? field }
 
-function downloadReview(comparison: CatalogRevisionComparison, format: 'json' | 'md') {
-  const content = format === 'json' ? JSON.stringify(comparison, null, 2) : toMarkdown(comparison)
-  const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown' })
-  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `integration-change-review-v${comparison.fromRevision.number}-v${comparison.toRevision.number}.${format}`; link.click(); URL.revokeObjectURL(link.href)
-}
-
-function toMarkdown(comparison: CatalogRevisionComparison) {
-  const lines = [`# Integration Change Review: v${comparison.fromRevision.number} → v${comparison.toRevision.number}`, '', `Added: ${comparison.integrationSummary.added}; removed: ${comparison.integrationSummary.removed}; modified: ${comparison.integrationSummary.modified}; ambiguous: ${comparison.integrationSummary.ambiguous}.`, '']
-  comparison.integrationChanges.filter((item) => item.status !== 'UNCHANGED').forEach((item) => { const snapshot = item.after ?? item.before!; lines.push(`## ${item.status}: ${snapshot.sourceServiceId} → ${snapshot.targetServiceId} (${item.protocol})`, ''); item.fieldChanges.forEach((field) => lines.push(`- **${field.field}**: \`${JSON.stringify(field.beforeValue)}\` → \`${JSON.stringify(field.afterValue)}\``)); lines.push('') })
-  lines.push('## Technical obligations', '', ...comparison.technicalObligations.map((item) => `- **${item.severity} · ${item.title}** — ${item.rationale}`))
-  return lines.join('\n')
+async function downloadReview(catalogId: string, comparison: CatalogRevisionComparison, format: 'json' | 'markdown' | 'html') {
+  const report = await api.downloadRevisionReview(catalogId, comparison.fromRevision.id, comparison.toRevision.id, format)
+  const link = document.createElement('a'); link.href = URL.createObjectURL(report.blob); link.download = report.fileName; link.click(); URL.revokeObjectURL(link.href)
 }

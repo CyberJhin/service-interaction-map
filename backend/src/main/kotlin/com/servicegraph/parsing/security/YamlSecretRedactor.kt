@@ -38,7 +38,7 @@ class YamlSecretRedactor {
             var count = 0
             val fields = node.fields().asSequence().toList()
             fields.forEach { (name, value) ->
-                if (isSensitive(name)) {
+                if (isSensitiveKey(name)) {
                     node.put(name, REDACTED_VALUE)
                     count++
                 } else {
@@ -51,16 +51,16 @@ class YamlSecretRedactor {
         else -> 0
     }
 
-    private fun isSensitive(key: String): Boolean {
-        val normalized = key.lowercase().filter(Char::isLetterOrDigit)
-        return normalized in SENSITIVE_KEYS || SENSITIVE_SUFFIXES.any(normalized::endsWith)
-    }
-
     companion object {
         const val REDACTED_VALUE = "***REDACTED***"
         const val MALFORMED_YAML_PLACEHOLDER =
             "# Content omitted: malformed YAML could not be safely inspected for secrets.\n" +
                 "service-map-redaction-error: malformed-yaml\n"
+
+        fun isSensitiveKey(key: String): Boolean {
+            val normalized = key.lowercase().filter(Char::isLetterOrDigit)
+            return normalized in SENSITIVE_KEYS || SENSITIVE_SUFFIXES.any(normalized::endsWith)
+        }
 
         private val SENSITIVE_KEYS = setOf(
             "password", "passwd", "pwd", "secret", "token", "apikey", "credential",

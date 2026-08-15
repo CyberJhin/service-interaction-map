@@ -17,7 +17,11 @@ data class OpenApiDiffSummary(
     val elementsRemoved: Int = 0,
     val elementsModified: Int = 0,
     val breakingChanges: Int = 0,
+    val compatibleChanges: Int = 0,
+    val unknownChanges: Int = 0,
 )
+
+enum class ContractCompatibility { BREAKING, COMPATIBLE, UNKNOWN }
 
 data class OpenApiDocumentMetadata(
     val hash: String,
@@ -39,6 +43,8 @@ data class ContractElementChange(
     val key: String,
     val status: IntegrationChangeStatus,
     val breaking: Boolean,
+    val compatibility: ContractCompatibility,
+    val classificationReason: String?,
     val fieldChanges: List<ContractFieldChange>,
 )
 
@@ -47,5 +53,6 @@ data class ContractFieldChange(
     val beforeValue: JsonNode?,
     val afterValue: JsonNode?,
     val breaking: Boolean,
+    val compatibility: ContractCompatibility,
     val classificationReason: String?,
 )

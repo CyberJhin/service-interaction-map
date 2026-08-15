@@ -6,6 +6,8 @@ import com.servicegraph.parsing.model.CatalogParsingResult
 import com.servicegraph.parsing.model.Diagnostic
 import com.servicegraph.parsing.model.DiagnosticSeverity
 import com.servicegraph.parsing.model.ParsedServiceConfig
+import com.servicegraph.parsing.model.ParserFileCoverage
+import com.servicegraph.parsing.model.ParserFileStatus
 import com.servicegraph.parsing.model.SourceRef
 import com.servicegraph.parsing.resolver.ServiceIdentityResolver
 import com.servicegraph.parsing.yaml.SafeYamlParser
@@ -22,7 +24,19 @@ class CatalogParsingService(
     fun parse(root: Path): CatalogParsingResult {
         require(root.isDirectory()) { "Catalog root must be a directory: $root" }
         val diagnostics = mutableListOf<Diagnostic>()
-        val selectedFiles = selectConfigFiles(root, diagnostics)
+        val discoveredFiles = configFiles(root)
+        val supportedFiles = discoveredFiles.filter(::isSupportedConfig)
+        val unsupportedFiles = discoveredFiles.filterNot(::isSupportedConfig).toSet()
+        unsupportedFiles.forEach { config ->
+            diagnostics += Diagnostic(
+                code = "UNSUPPORTED_CONFIG_FORMAT",
+                severity = DiagnosticSeverity.WARNING,
+                message = "Configuration file format is not supported; expected config.yaml or config.yml",
+                serviceId = serviceIdFor(root, config),
+                source = fileSource(root, config),
+            )
+        }
+        val selectedFiles = selectConfigFiles(root, supportedFiles, diagnostics)
         val services = selectedFiles.mapNotNull { config ->
             runCatching {
                 val tree = yamlParser.parse(config)
@@ -108,11 +122,46 @@ class CatalogParsingService(
             )
         }
 
+        val selectedSet = selectedFiles.toSet()
+        val parsedByFile = services.associateBy { it.identity.sourceFile }
+        val fileCoverage = discoveredFiles.map { config ->
+            val relativePath = relativePath(root, config)
+            val relatedDiagnostics = diagnostics.filter { diagnostic ->
+                diagnostic.source?.relativeFilePath == relativePath ||
+                    (diagnostic.context["ignored"] as? Collection<*>)?.contains(relativePath) == true
+            }
+            val parsed = parsedByFile[relativePath]
+            val status = when {
+                config in unsupportedFiles -> ParserFileStatus.UNSUPPORTED
+                config !in selectedSet -> ParserFileStatus.IGNORED
+                parsed != null -> ParserFileStatus.PROCESSED
+                relatedDiagnostics.any { it.code == "UNSUPPORTED_YAML_SHAPE" } -> ParserFileStatus.UNSUPPORTED
+                else -> ParserFileStatus.MALFORMED
+            }
+            ParserFileCoverage(
+                relativePath = relativePath,
+                status = status,
+                reason = when (status) {
+                    ParserFileStatus.PROCESSED -> "Selected for the service and parsed successfully"
+                    ParserFileStatus.IGNORED -> "Another shallower config file was selected for this service"
+                    ParserFileStatus.MALFORMED -> "YAML could not be parsed safely"
+                    ParserFileStatus.UNSUPPORTED -> "Unsupported file format or YAML root shape"
+                    ParserFileStatus.SELECTED -> "Selected for processing"
+                },
+                selectedForService = config in selectedSet,
+                serviceId = parsed?.identity?.canonicalId ?: serviceIdFor(root, config),
+                diagnostics = relatedDiagnostics,
+                restIntegrations = restIntegrations.count { it.source.relativeFilePath == relativePath },
+                messageBindings = messageBindings.count { it.source.relativeFilePath == relativePath },
+            )
+        }.sortedBy(ParserFileCoverage::relativePath)
+
         return CatalogParsingResult(
             services = services,
             restIntegrations = restIntegrations,
             messageBindings = messageBindings,
             diagnostics = diagnostics,
+            fileCoverage = fileCoverage,
         )
     }
 
@@ -120,8 +169,7 @@ class CatalogParsingService(
         Files.walk(root).use { paths ->
             paths.filter(Files::isRegularFile)
                 .filter {
-                    val fileName = it.fileName.toString()
-                    fileName == "config.yaml" || fileName == "config.yml"
+                    it.fileName.toString().lowercase().startsWith("config.")
                 }
                 .sorted()
                 .toList()
@@ -129,9 +177,10 @@ class CatalogParsingService(
 
     private fun selectConfigFiles(
         root: Path,
+        configFiles: List<Path>,
         diagnostics: MutableList<Diagnostic>,
     ): List<Path> {
-        return configFiles(root)
+        return configFiles
             .groupBy { root.relativize(it).getName(0).toString() }
             .flatMap { (serviceDirectory, files) ->
                 val selected = files.minWith(
@@ -157,8 +206,17 @@ class CatalogParsingService(
     }
 
     private fun fileSource(root: Path, config: Path) = SourceRef(
-        serviceId = "",
-        relativeFilePath = root.relativize(config).toString().replace('\\', '/'),
+        serviceId = serviceIdFor(root, config),
+        relativeFilePath = relativePath(root, config),
         yamlPath = "",
     )
+
+    private fun relativePath(root: Path, config: Path) =
+        root.relativize(config).toString().replace('\\', '/')
+
+    private fun serviceIdFor(root: Path, config: Path): String =
+        identityResolver.normalize(root.relativize(config).getName(0).toString())
+
+    private fun isSupportedConfig(path: Path): Boolean =
+        path.fileName.toString().lowercase() in setOf("config.yaml", "config.yml")
 }

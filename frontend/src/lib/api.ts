@@ -37,6 +37,7 @@ import type {
   OpenApiRelationContract,
   ManualCoverage,
   CoverageStatus,
+  ManualCoverageHistoryEntry,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -84,6 +85,17 @@ function readCookie(name: string): string | undefined {
     .find((value) => value.startsWith(prefix))
     ?.slice(prefix.length)
   return value ? decodeURIComponent(value) : undefined
+}
+
+async function download(path: string): Promise<{ blob: Blob; fileName: string }> {
+  const response = await fetch(path, { credentials: 'same-origin' })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw new ApiError(problem?.detail ?? 'Запрос завершился с кодом ' + response.status, response.status, problem?.code)
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? 'integration-change-review'
+  return { blob: await response.blob(), fileName }
 }
 
 export interface GraphRequest {
@@ -212,6 +224,14 @@ export const api = {
   revisionCoverage: (catalogId: string, from: string, to: string) => {
     const params = new URLSearchParams({ from, to })
     return request<ManualCoverage[]>(`/api/v1/catalogs/${catalogId}/revisions/compare/coverage?${params}`)
+  },
+
+  revisionCoverageHistory: (catalogId: string, coverageId: string) =>
+    request<ManualCoverageHistoryEntry[]>('/api/v1/catalogs/' + catalogId + '/revisions/compare/coverage/' + encodeURIComponent(coverageId) + '/history'),
+
+  downloadRevisionReview: (catalogId: string, from: string, to: string, format: 'markdown' | 'html' | 'json') => {
+    const params = new URLSearchParams({ from, to, format })
+    return download('/api/v1/catalogs/' + catalogId + '/revisions/compare/export?' + params)
   },
 
   updateRevisionCoverage: (catalogId: string, from: string, to: string, body: { integrationIdentity: string; status: CoverageStatus; reference?: string; note?: string }) => {

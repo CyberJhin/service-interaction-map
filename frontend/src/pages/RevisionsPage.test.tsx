@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
+import { buildIntegrationFocusUrl } from '../lib/integrationFocus'
 import type { CatalogRevisionComparison } from '../types/api'
 import { RevisionsPage } from './RevisionsPage'
 
@@ -27,10 +28,10 @@ const comparison: CatalogRevisionComparison = {
     after: { stableIdentity: 'same', relationId: 'relation-1', sourceServiceId: 'client', targetServiceId: 'server', externalTarget: false, protocol: 'REST', confidence: 'HIGH', integrationKey: 'server', baseUrlRaw: 'http://server.internal', endpointTemplates: [], resolutionStrategy: 'EXACT_ID', destination: null, producerBinding: null, consumerBinding: null, producerGroup: null, consumerGroup: null, producerBinder: null, consumerBinder: null, evidence: [source], diagnostics: [], identityAmbiguous: false },
     fieldChanges: [{ field: 'baseUrlRaw', valueType: 'STRING', beforeValue: 'http://server', afterValue: 'http://server.internal' }],
   }],
-  fromParserCoverage: { configFiles: 2, recognizedServices: 2, recognizedRestIntegrations: 1, recognizedMessageBindings: 0, ignoredConfigFiles: 0, malformedYamlFiles: 0, unresolvedItems: 0, ambiguousItems: 0, diagnosticsByCode: {} },
-  toParserCoverage: { configFiles: 2, recognizedServices: 2, recognizedRestIntegrations: 1, recognizedMessageBindings: 0, ignoredConfigFiles: 0, malformedYamlFiles: 0, unresolvedItems: 0, ambiguousItems: 0, diagnosticsByCode: {} },
+  fromParserCoverage: { configFiles: 2, recognizedServices: 2, recognizedRestIntegrations: 1, recognizedMessageBindings: 0, ignoredConfigFiles: 0, malformedYamlFiles: 0, unresolvedItems: 0, ambiguousItems: 0, diagnosticsByCode: {}, files: [{ relativePath: 'client/config.yaml', status: 'PROCESSED', reason: 'Конфигурация обработана', selectedForService: true, serviceId: 'client', diagnostics: [], restIntegrations: 1, messageBindings: 0, confidence: null }] },
+  toParserCoverage: { configFiles: 2, recognizedServices: 2, recognizedRestIntegrations: 1, recognizedMessageBindings: 0, ignoredConfigFiles: 0, malformedYamlFiles: 0, unresolvedItems: 0, ambiguousItems: 0, diagnosticsByCode: {}, files: [{ relativePath: 'client/config.yaml', status: 'PROCESSED', reason: 'Конфигурация обработана', selectedForService: true, serviceId: 'client', diagnostics: [], restIntegrations: 1, messageBindings: 0, confidence: null }] },
   technicalObligations: [{ id: 'o1', severity: 'WARNING', title: 'Проверить REST-вызовы и контракт', rationale: 'Изменился адрес', integrationIdentity: 'same', status: 'OPEN' }],
-  openApiDiff: { available: false, message: 'Нужны снимки', fromCollectionId: null, toCollectionId: null, services: [], summary: { servicesCompared: 0, elementsAdded: 0, elementsRemoved: 0, elementsModified: 0, breakingChanges: 0 } },
+  openApiDiff: { available: false, message: 'Нужны снимки', fromCollectionId: null, toCollectionId: null, services: [], summary: { servicesCompared: 0, elementsAdded: 0, elementsRemoved: 0, elementsModified: 0, breakingChanges: 0, compatibleChanges: 0, unknownChanges: 0 } },
 }
 
 describe('RevisionsPage change review', () => {
@@ -54,5 +55,32 @@ describe('RevisionsPage change review', () => {
     await user.type(screen.getByPlaceholderText('Комментарий оценившего'), 'checked')
     await user.click(screen.getByRole('button', { name: 'Сохранить оценку' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith('catalog-1', 'revision-1', 'revision-2', expect.objectContaining({ status: 'MANUAL', reference: 'QA-42', note: 'checked' })))
+  })
+
+  it('focuses removed integrations in the source revision', () => {
+    const removed = { ...comparison.integrationChanges[0], status: 'REMOVED' as const, after: null }
+    expect(buildIntegrationFocusUrl('catalog-1', comparison.fromRevision.id, removed)).toContain('revisionId=revision-1')
+    expect(buildIntegrationFocusUrl('catalog-1', comparison.fromRevision.id, removed)).toContain('focusRelation=relation-1')
+  })
+
+  it('shows immutable previous and current manual coverage values', async () => {
+    const current = { id: 'coverage-1', catalogId: 'catalog-1', fromRevisionId: 'revision-1', toRevisionId: 'revision-2', integrationIdentity: comparison.integrationChanges[0].stableIdentity, status: 'AUTOMATED' as const, reference: 'CI-2', note: 'second', assessedById: 'user-2', assessedByName: 'Automation Owner', assessedAt: '2026-01-03T00:00:00Z', version: 2 }
+    const previous = { ...current, status: 'MANUAL' as const, reference: 'QA-1', note: 'first', assessedById: 'user-1', assessedByName: 'Reviewer', assessedAt: '2026-01-02T00:00:00Z', version: 1 }
+    vi.spyOn(api, 'status').mockResolvedValue({ catalogId: 'catalog-1', name: 'Catalog', status: 'READY', progress: 100, summary, failureCode: null, failureDetail: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', currentRevisionId: 'revision-2', currentRevisionNumber: 2, role: 'OWNER' })
+    vi.spyOn(api, 'revisions').mockResolvedValue(revisions)
+    vi.spyOn(api, 'compareRevisions').mockResolvedValue(comparison)
+    vi.spyOn(api, 'revisionCoverage').mockResolvedValue([current])
+    vi.spyOn(api, 'revisionCoverageHistory').mockResolvedValue([{ previous, current }])
+    vi.spyOn(api, 'services').mockResolvedValue([])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/catalogs/catalog-1/revisions']}><Routes><Route path="/catalogs/:catalogId/revisions" element={<RevisionsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+
+    await user.click(await screen.findByRole('button', { name: 'История оценки' }))
+
+    expect(await screen.findByText('MANUAL → AUTOMATED')).toBeVisible()
+    expect(screen.getByText('QA-1 → CI-2')).toBeVisible()
+    expect(screen.getByText('first → second')).toBeVisible()
+    expect(screen.getByText(/v2 · Automation Owner/)).toBeVisible()
   })
 })

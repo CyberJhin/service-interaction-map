@@ -81,9 +81,30 @@ data class Diagnostic(
     val context: Map<String, Any?> = emptyMap(),
 )
 
+enum class ParserFileStatus {
+    SELECTED,
+    PROCESSED,
+    IGNORED,
+    MALFORMED,
+    UNSUPPORTED,
+}
+
+data class ParserFileCoverage(
+    val relativePath: String,
+    val status: ParserFileStatus,
+    val reason: String,
+    val selectedForService: Boolean,
+    val serviceId: String? = null,
+    val diagnostics: List<Diagnostic> = emptyList(),
+    val restIntegrations: Int = 0,
+    val messageBindings: Int = 0,
+    val confidence: String? = null,
+)
+
 data class CatalogParsingResult(
     val services: List<ParsedServiceConfig>,
     val restIntegrations: List<RawRestIntegration>,
     val messageBindings: List<RawMessageBinding>,
     val diagnostics: List<Diagnostic>,
+    val fileCoverage: List<ParserFileCoverage> = emptyList(),
 )

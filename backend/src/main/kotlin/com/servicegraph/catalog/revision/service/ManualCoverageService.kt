@@ -1,5 +1,6 @@
 package com.servicegraph.catalog.revision.service
 
+import com.servicegraph.catalog.revision.dto.ManualCoverageHistoryEntry
 import com.servicegraph.catalog.revision.dto.UpdateManualCoverageRequest
 import com.servicegraph.catalog.revision.model.ManualCoverage
 import com.servicegraph.catalog.revision.repository.ManualCoverageRepository
@@ -37,8 +38,14 @@ class ManualCoverageService(
         ))
     }
 
-    fun history(catalogId: String, coverageId: String) = repository.history(coverageId)
-        .filter { it.catalogId == catalogId }
+    fun history(catalogId: String, coverageId: String): List<ManualCoverageHistoryEntry> {
+        val values = repository.history(coverageId)
+            .filter { it.catalogId == catalogId }
+            .sortedBy(ManualCoverage::version)
+        return values.mapIndexed { index, current ->
+            ManualCoverageHistoryEntry(values.getOrNull(index - 1), current)
+        }.sortedByDescending { it.current.version }
+    }
 
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .joinToString("") { "%02x".format(it) }

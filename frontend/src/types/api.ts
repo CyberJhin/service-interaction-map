@@ -339,6 +339,21 @@ export interface ParserCoverage {
   unresolvedItems: number
   ambiguousItems: number
   diagnosticsByCode: Record<string, number>
+  files: ParserFileCoverage[]
+}
+
+export type ParserFileStatus = 'SELECTED' | 'PROCESSED' | 'IGNORED' | 'MALFORMED' | 'UNSUPPORTED'
+
+export interface ParserFileCoverage {
+  relativePath: string
+  status: ParserFileStatus
+  reason: string
+  selectedForService: boolean
+  serviceId: string | null
+  diagnostics: Diagnostic[]
+  restIntegrations: number
+  messageBindings: number
+  confidence: RelationConfidence | null
 }
 
 export interface TechnicalObligation {
@@ -367,11 +382,19 @@ export interface ManualCoverage {
   version: number
 }
 
+export interface ManualCoverageHistoryEntry {
+  previous: ManualCoverage | null
+  current: ManualCoverage
+}
+
+export type ContractCompatibility = 'BREAKING' | 'COMPATIBLE' | 'UNKNOWN'
+
 export interface ContractFieldChange {
   pointer: string
   beforeValue: unknown
   afterValue: unknown
   breaking: boolean
+  compatibility: ContractCompatibility
   classificationReason: string | null
 }
 
@@ -380,6 +403,8 @@ export interface ContractElementChange {
   key: string
   status: IntegrationChangeStatus
   breaking: boolean
+  compatibility: ContractCompatibility
+  classificationReason: string | null
   fieldChanges: ContractFieldChange[]
 }
 
@@ -394,7 +419,7 @@ export interface OpenApiRevisionDiff {
     afterDocument: { hash: string; specificationVersion: string; originalContentType: string | null; compressedSizeBytes: number; uncompressedSizeBytes: number } | null
     changes: ContractElementChange[]
   }>
-  summary: { servicesCompared: number; elementsAdded: number; elementsRemoved: number; elementsModified: number; breakingChanges: number }
+  summary: { servicesCompared: number; elementsAdded: number; elementsRemoved: number; elementsModified: number; breakingChanges: number; compatibleChanges: number; unknownChanges: number }
 }
 
 export interface Diagnostic {

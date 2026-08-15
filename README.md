@@ -82,15 +82,19 @@ cp .env.example .env
 
 На вкладке «Версии каталога» можно выбрать любые два снимка. Review показывает
 добавленные, удалённые и изменённые интеграции, exact before/after для каждого
-поля, файл и YAML path, extractor, confidence и диагностику. Неоднозначные и
-unresolved элементы не скрываются. Результат можно экспортировать в JSON или
-Markdown, а выбранную связь открыть на карте в focused-режиме двух уровней.
+поля, файл и YAML path, extractor, confidence и диагностику. Для каждого
+`config.*` виден статус `PROCESSED/IGNORED/MALFORMED/UNSUPPORTED` и причина.
+Неоднозначные и unresolved элементы не скрываются. Результат формируется
+backend-ом и экспортируется в Markdown, безопасный HTML или JSON. Удалённая
+связь открывается на карте исходной версии, добавленная/изменённая — целевой.
 
 OpenAPI для закрытого контура можно приложить вручную к сервису конкретной
 версии (`.json`, `.yaml`, `.yml`). Документ проверяется как OpenAPI 3.x либо
 Swagger 2.0, ограничивается по размеру и хранится gzip-снимком. Remote-сбор
 остаётся отдельной явно запускаемой возможностью. Полный contract diff доступен
-только если снимки есть у обеих сравниваемых версий.
+только если снимки есть у обеих сравниваемых версий. Семантический результат
+`BREAKING/COMPATIBLE/UNKNOWN` строится через openapi-diff и сопровождается
+точными operation/path/method/parameter/body/response/header/schema evidence.
 
 Демонстрационные входные данные находятся в
 [`fixtures/integration-change-review`](fixtures/integration-change-review).

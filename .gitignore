@@ -79,7 +79,7 @@ tmp/
 
 # Local runtime data and generated distributions
 /data/
-/storage/
+**/storage/
 /backups/
 /release/
 *.dump

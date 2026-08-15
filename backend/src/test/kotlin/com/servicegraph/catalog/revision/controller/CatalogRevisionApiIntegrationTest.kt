@@ -12,11 +12,18 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-@SpringBootTest(properties = ["service-map.data-dir=build/test-data-revisions"])
+@SpringBootTest(properties = [
+    "service-map.data-dir=build/test-data-revisions",
+    "service-map.source-storage-dir=build/test-data-revisions/source",
+    "service-map.openapi.storage-dir=build/test-data-revisions/openapi",
+])
 @AutoConfigureMockMvc
 class CatalogRevisionApiIntegrationTest {
     @Autowired lateinit var mockMvc: MockMvc
@@ -171,6 +178,87 @@ class CatalogRevisionApiIntegrationTest {
         }
     }
 
+    @Test
+    fun `real review fixtures cover parser diff openapi history and safe exports`() {
+        val upload = mockMvc.multipart("/api/v1/catalogs") {
+            file(MockMultipartFile("file", "review-v1.zip", "application/zip", fixtureZip("v1")))
+        }.andExpect { status { isCreated() } }.andReturn()
+        val catalogId = json(upload.response.contentAsString)["catalogId"].asText()
+        val revision1 = json(upload.response.contentAsString)["revisionId"].asText()
+
+        mockMvc.get("/api/v1/catalogs/{id}/services/checkout-service/source", catalogId) {
+            param("revisionId", revision1)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.redacted") { value(true) }
+            jsonPath("$.content") { value(org.hamcrest.Matchers.containsString("***REDACTED***")) }
+            jsonPath("$.content") { value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("must-be-redacted"))) }
+        }
+
+        val revision2Result = mockMvc.multipart("/api/v1/catalogs/{id}/revisions", catalogId) {
+            file(MockMultipartFile("file", "review-v2.zip", "application/zip", fixtureZip("v2")))
+        }.andExpect { status { isCreated() } }.andReturn()
+        val revision2 = json(revision2Result.response.contentAsString)["id"].asText()
+
+        val initialComparison = mockMvc.get("/api/v1/catalogs/{id}/revisions/compare", catalogId) {
+            param("from", revision1)
+            param("to", revision2)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.fromParserCoverage.files[?(@.status == 'MALFORMED')].relativePath") { value("broken-service/config.yaml") }
+            jsonPath("$.integrationChanges[?(@.protocol == 'REST')].length()") { org.hamcrest.Matchers.greaterThan(0) }
+            jsonPath("$.integrationChanges[?(@.protocol == 'KAFKA')].length()") { org.hamcrest.Matchers.greaterThan(0) }
+            jsonPath("$.integrationChanges[?(@.protocol == 'RABBITMQ')].length()") { org.hamcrest.Matchers.greaterThan(0) }
+        }.andReturn()
+        val identity = json(initialComparison.response.contentAsString)["integrationChanges"]
+            .first { it["status"].asText() != "UNCHANGED" }["stableIdentity"].asText()
+
+        val firstCoverage = mockMvc.put("/api/v1/catalogs/{id}/revisions/compare/coverage", catalogId) {
+            param("from", revision1)
+            param("to", revision2)
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(mapOf("integrationIdentity" to identity, "status" to "MANUAL", "reference" to "QA-1", "note" to "first"))
+        }.andExpect { status { isOk() }; jsonPath("$.version") { value(1) } }.andReturn()
+        val coverageId = json(firstCoverage.response.contentAsString)["id"].asText()
+        mockMvc.put("/api/v1/catalogs/{id}/revisions/compare/coverage", catalogId) {
+            param("from", revision1)
+            param("to", revision2)
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(mapOf("integrationIdentity" to identity, "status" to "AUTOMATED", "reference" to "CI-2", "note" to "second"))
+        }.andExpect { status { isOk() }; jsonPath("$.version") { value(2) } }
+        mockMvc.get("/api/v1/catalogs/{id}/revisions/compare/coverage/{coverageId}/history", catalogId, coverageId)
+            .andExpect {
+                status { isOk() }
+                jsonPath("$[0].previous.status") { value("MANUAL") }
+                jsonPath("$[0].current.status") { value("AUTOMATED") }
+                jsonPath("$[0].current.reference") { value("CI-2") }
+            }
+
+        uploadOpenApi(catalogId, revision1, "openapi-v1.json", openApi("string", false))
+        uploadOpenApi(catalogId, revision2, "openapi-v2.json", openApi("integer", true))
+        mockMvc.get("/api/v1/catalogs/{id}/revisions/compare", catalogId) {
+            param("from", revision1)
+            param("to", revision2)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.openApiDiff.available") { value(true) }
+            jsonPath("$.openApiDiff.summary.breakingChanges") { org.hamcrest.Matchers.greaterThan(0) }
+            jsonPath("$.openApiDiff.services[0].changes[0].compatibility") { value("BREAKING") }
+        }
+
+        listOf("markdown", "html").forEach { format ->
+            val exported = mockMvc.get("/api/v1/catalogs/{id}/revisions/compare/export", catalogId) {
+                param("from", revision1)
+                param("to", revision2)
+                param("format", format)
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+            assert(!exported.contains("must-be-redacted"))
+            assert(!exported.contains("changed-but-still-redacted"))
+            assert(exported.contains("Integration Change Review"))
+            assert(exported.contains("OpenAPI compatibility"))
+        }
+    }
+
     private fun savedMapRequest(hidden: String) = """
         {"name":"Revision map","state":{"schemaVersion":1,"rootServiceIds":["core-lc"],"depth":1,
         "expandedServiceIds":[],"hiddenServiceIds":["$hidden"],"protocols":["REST"],"direction":"BOTH",
@@ -188,6 +276,30 @@ class CatalogRevisionApiIntegrationTest {
             output.putNextEntry(ZipEntry(name)); output.write(content.toByteArray()); output.closeEntry()
         } }
         return bytes.toByteArray()
+    }
+
+    private fun fixtureZip(version: String): ByteArray {
+        val root = Path.of("../fixtures/integration-change-review", version)
+        val entries = Files.walk(root).use { paths ->
+            paths.filter { file -> Files.isRegularFile(file) }.toList().associate { file ->
+                root.relativize(file).toString().replace('\\', '/') to Files.readString(file)
+            }
+        }
+        return zip(entries)
+    }
+
+    private fun uploadOpenApi(catalogId: String, revisionId: String, fileName: String, content: String) {
+        mockMvc.multipart("/api/v1/catalogs/{id}/revisions/{revisionId}/openapi-snapshots", catalogId, revisionId) {
+            param("serviceId", "checkout-service")
+            file(MockMultipartFile("file", fileName, "application/json", content.toByteArray()))
+        }.andExpect { status { isOk() } }
+    }
+
+    private fun openApi(idType: String, requiredName: Boolean): String {
+        val required = if (requiredName) "\"required\":[\"name\"]," else ""
+        return """
+            {"openapi":"3.0.3","info":{"title":"Checkout","version":"1"},"paths":{"/orders/{id}":{"get":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"$idType"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"${'$'}ref":"#/components/schemas/Order"}}}}}}}},"components":{"schemas":{"Order":{"type":"object",${required}"properties":{"name":{"type":"string"}}}}}}
+        """.trimIndent()
     }
 
     private fun json(value: String): JsonNode = objectMapper.readTree(value)
