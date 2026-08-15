@@ -1,17 +1,15 @@
 package com.servicegraph.catalog.revision.controller
 
-import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
 import com.servicegraph.catalog.revision.dto.CatalogRevisionResponse
 import com.servicegraph.catalog.revision.dto.toResponse
-import com.servicegraph.catalog.revision.service.CatalogRevisionService
 import com.servicegraph.catalog.access.service.CatalogAccessService
+import com.servicegraph.catalog.revision.service.CatalogRevisionService
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
@@ -40,13 +38,4 @@ class CatalogRevisionController(
             .body(revision.toResponse())
     }
 
-    @GetMapping("/compare")
-    fun compare(
-        @PathVariable catalogId: String,
-        @RequestParam from: String,
-        @RequestParam to: String,
-    ): CatalogRevisionComparisonResponse {
-        access.requireViewer(catalogId)
-        return service.compare(catalogId, from, to)
-    }
 }

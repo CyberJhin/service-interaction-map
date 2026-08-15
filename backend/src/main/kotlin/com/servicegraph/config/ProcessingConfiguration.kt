@@ -2,7 +2,10 @@ package com.servicegraph.config
 
 import com.servicegraph.catalog.graph.service.GraphBuildService
 import com.servicegraph.catalog.graph.service.GraphQueryService
+import com.servicegraph.catalog.revision.service.IntegrationChangeDetector
 import com.servicegraph.parsing.archive.SafeZipExtractor
+import com.servicegraph.parsing.security.CatalogArchiveRedactor
+import com.servicegraph.parsing.security.YamlSecretRedactor
 import com.servicegraph.parsing.service.CatalogParsingService
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -25,6 +28,13 @@ class ProcessingConfiguration {
     fun safeZipExtractor() = SafeZipExtractor()
 
     @Bean
+    fun yamlSecretRedactor() = YamlSecretRedactor()
+
+    @Bean
+    fun catalogArchiveRedactor(yamlSecretRedactor: YamlSecretRedactor) =
+        CatalogArchiveRedactor(yamlSecretRedactor)
+
+    @Bean
     fun catalogParsingService() = CatalogParsingService()
 
     @Bean
@@ -32,4 +42,7 @@ class ProcessingConfiguration {
 
     @Bean
     fun graphQueryService() = GraphQueryService()
+
+    @Bean
+    fun integrationChangeDetector() = IntegrationChangeDetector()
 }

@@ -112,6 +112,7 @@ export function MapPage() {
   const fittedScopeRef = useRef('')
   const restoredSavedMapRef = useRef('')
   const pendingSelectedElementRef = useRef<string | null>(null)
+  const focusedRelationRef = useRef<string | null>(null)
   const lastGoodGraphRef = useRef<{ root: string; graph: GraphResponse } | null>(null)
   const selectedNodeId = useUiStore((state) => state.selectedNodeId)
   const selectedEdgeId = useUiStore((state) => state.selectedEdgeId)
@@ -122,6 +123,8 @@ export function MapPage() {
 
   const root = params.get('root') ?? ''
   const savedMapId = params.get('savedMap') ?? ''
+  const requestedRevisionId = params.get('revisionId') || undefined
+  const focusRelationId = params.get('focusRelation') || undefined
   const depth = clamp(Number(params.get('depth') ?? 1), 1, 5)
   const direction = parseDirection(params.get('direction'))
   const protocols = parseProtocols(params.get('protocols'))
@@ -158,7 +161,7 @@ export function MapPage() {
     queryFn: () => api.savedMap(catalogId, savedMapId),
     enabled: Boolean(catalogId && savedMapId),
   })
-  const revisionId = savedMapId ? savedMapQuery.data?.catalogRevisionId : undefined
+  const revisionId = savedMapId ? savedMapQuery.data?.catalogRevisionId : requestedRevisionId
   const revisionReady = !savedMapId || Boolean(revisionId)
   const servicesQuery = useQuery({
     queryKey: ['services', catalogId, revisionId],
@@ -304,7 +307,7 @@ export function MapPage() {
   const revisionsQuery = useQuery({
     queryKey: ['catalog-revisions', catalogId],
     queryFn: () => api.revisions(catalogId),
-    enabled: Boolean(catalogId && savedMapId),
+    enabled: Boolean(catalogId && revisionId),
   })
   const openedRevision = revisionsQuery.data?.find((item) => item.id === revisionId)
   const currentRevision = revisionsQuery.data?.find((item) => item.active)
@@ -509,6 +512,7 @@ export function MapPage() {
     () => denseVisualEdgeIds(visualEdgeGroups),
     [visualEdgeGroups],
   )
+
   const hiddenNodes = useMemo(
     () => [...hiddenNodeIds].map((id) => {
       const node = graphData?.nodes.find((candidate) => candidate.id === id)
@@ -561,6 +565,13 @@ export function MapPage() {
     target: edge.target,
   })), [visualEdgeGroups])
   const layoutState = useGraphLayout(layoutNodes, layoutEdges, layout, direction)
+  useEffect(() => {
+    if (!focusRelationId || layoutState.pending || focusedRelationRef.current === focusRelationId) return
+    const group = visualEdgeGroups.find((edge) => edge.relationIds.includes(focusRelationId))
+    if (!group) return
+    selectEdge(group.id)
+    focusedRelationRef.current = focusRelationId
+  }, [focusRelationId, layoutState.pending, selectEdge, visualEdgeGroups])
   const edgeRouteOffsets = useMemo(() => {
     if (layoutState.pending) return {}
     const routingNodes = visibleGraphNodes.flatMap((node) => {

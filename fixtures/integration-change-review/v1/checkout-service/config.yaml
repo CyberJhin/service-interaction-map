@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: ${CHECKOUT_SERVICE_NAME:checkout-service}
+  cloud:
+    stream:
+      binders:
+        kafka-main:
+          type: kafka
+        rabbit-events:
+          type: rabbit
+      bindings:
+        order-created-out-0:
+          binder: kafka-main
+          destination: commerce.order.created.v1
+          content-type: application/json
+        payment-result-in-0:
+          binder: rabbit-events
+          destination: payment.result.v1
+          group: checkout
+integration:
+  inventory-service:
+    base-url: http://inventory-service
+    reserve-url: ${integration.inventory-service.base-url}/api/v1/reservations/{orderId}
+    cancel-url: ${integration.inventory-service.base-url}/api/v1/reservations/{orderId}
+  external-tax:
+    base-url: ${EXTERNAL_TAX_URL}
+    calculate-url: ${integration.external-tax.base-url}/tax/calculate
+security:
+  client-secret: must-be-redacted

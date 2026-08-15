@@ -25,6 +25,12 @@ data class CatalogRevisionComparisonResponse(
     val toRevision: CatalogRevisionResponse,
     val services: RevisionChangeSet,
     val relations: RevisionChangeSet,
+    val integrationChanges: List<IntegrationChange>,
+    val integrationSummary: IntegrationChangeSummary,
+    val fromParserCoverage: ParserCoverageResponse,
+    val toParserCoverage: ParserCoverageResponse,
+    val technicalObligations: List<TechnicalObligation>,
+    val openApiDiff: OpenApiRevisionDiff,
 )
 
 fun CatalogRevision.toResponse() = CatalogRevisionResponse(

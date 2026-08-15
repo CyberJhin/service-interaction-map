@@ -37,4 +37,5 @@ data class ServiceSourceResponse(
     val content: String,
     val sizeBytes: Int,
     val lineCount: Int,
+    val redacted: Boolean,
 )

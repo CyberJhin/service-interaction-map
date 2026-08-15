@@ -17,6 +17,9 @@
 - поиск, скрытие сервисов и последовательное раскрытие соседей;
 - диагностика неоднозначных, незаполненных и неразрешённых зависимостей;
 - версии каталога и сравнение изменений между загруженными архивами;
+- Integration Change Review с точными изменениями полей, provenance, parser coverage и focused graph;
+- offline OpenAPI snapshots и полный diff операций, параметров, тел, ответов, headers и схем;
+- ручная оценка покрытия `UNASSESSED` / `MANUAL` / `AUTOMATED` / `NOT_APPLICABLE` с историей;
 - сохранённые карты с личным и общим доступом;
 - роли `OWNER`, `EDITOR`, `VIEWER`, история изменений и аудит;
 - локальные пользователи и администрирование прав;
@@ -70,9 +73,29 @@ cd service-graph
 cp .env.example .env
 ```
 
-Для локального ознакомления значения можно оставить без изменений. Перед
-развёртыванием в общей сети обязательно задайте длинный случайный
-`POSTGRES_PASSWORD`.
+Значение из примера предназначено только для локального ознакомления. Compose
+не содержит резервного пароля: `POSTGRES_PASSWORD` должен присутствовать в
+`.env`. Перед развёртыванием в общей сети задайте длинный случайный пароль и
+оставьте `SESSION_COOKIE_SECURE=true` при работе через HTTPS.
+
+## Integration Change Review
+
+На вкладке «Версии каталога» можно выбрать любые два снимка. Review показывает
+добавленные, удалённые и изменённые интеграции, exact before/after для каждого
+поля, файл и YAML path, extractor, confidence и диагностику. Неоднозначные и
+unresolved элементы не скрываются. Результат можно экспортировать в JSON или
+Markdown, а выбранную связь открыть на карте в focused-режиме двух уровней.
+
+OpenAPI для закрытого контура можно приложить вручную к сервису конкретной
+версии (`.json`, `.yaml`, `.yml`). Документ проверяется как OpenAPI 3.x либо
+Swagger 2.0, ограничивается по размеру и хранится gzip-снимком. Remote-сбор
+остаётся отдельной явно запускаемой возможностью. Полный contract diff доступен
+только если снимки есть у обеих сравниваемых версий.
+
+Демонстрационные входные данные находятся в
+[`fixtures/integration-change-review`](fixtures/integration-change-review).
+Ограничения и модель доверия описаны в
+[`docs/INTEGRATION_CHANGE_REVIEW.md`](docs/INTEGRATION_CHANGE_REVIEW.md).
 
 ### Вариант 1 — всё в Docker
 
@@ -323,27 +346,30 @@ npm run dev
 
 ## Проверка проекта
 
-Backend:
+Backend (Linux/macOS/Git Bash):
 
-```powershell
-.\gradlew.bat :backend:test
+```shell
+./gradlew :backend:test
 ```
 
 Frontend:
 
-```powershell
+```shell
 cd frontend
-npm.cmd test
-npm.cmd run lint
-npm.cmd run build
+npm test
+npm run lint
+npm run build
 ```
 
 End-to-end тесты:
 
-```powershell
+```shell
 cd frontend
-npm.cmd run e2e
+npm run e2e
 ```
+
+В обычном PowerShell используйте `gradlew.bat` и `npm.cmd`, если политика
+Windows запрещает запуск shim-файлов `*.ps1`.
 
 ## Структура репозитория
 
@@ -361,6 +387,7 @@ docker-compose.yml               production-подобный локальный 
 ## Документация
 
 - [Статус реализации](docs/IMPLEMENTATION_STATUS.md)
+- [Integration Change Review](docs/INTEGRATION_CHANGE_REVIEW.md)
 - [Архитектурные решения](docs/ADR)
 - [Спецификация сервиса](service-interaction-map-spec/SPEC.md)
 

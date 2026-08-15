@@ -107,5 +107,6 @@ class RestIntegrationExtractor(
         serviceId = config.identity.canonicalId,
         relativeFilePath = config.identity.sourceFile,
         yamlPath = yamlPath,
+        extractor = "RestIntegrationExtractor",
     )
 }

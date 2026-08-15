@@ -65,6 +65,11 @@ class CatalogRevisionApiIntegrationTest {
             jsonPath("$.relations.removed.length()") { value(1) }
             jsonPath("$.relations.added[0]") { value("core-lc → warehouse-service · REST") }
             jsonPath("$.relations.removed[0]") { value("core-lc → dose-adapter · REST") }
+            jsonPath("$.integrationSummary.added") { value(1) }
+            jsonPath("$.integrationSummary.removed") { value(1) }
+            jsonPath("$.integrationChanges[?(@.status == 'ADDED')].after.targetServiceId") { value("warehouse-service") }
+            jsonPath("$.toParserCoverage.recognizedRestIntegrations") { value(1) }
+            jsonPath("$.technicalObligations.length()") { value(2) }
         }
 
         mockMvc.get("/api/v1/catalogs/{id}/graph", catalogId) {

@@ -1,6 +1,6 @@
 service-map:
   openapi:
-    auto-collect: ${SERVICE_MAP_OPENAPI_AUTO_COLLECT:true}
+    auto-collect: ${SERVICE_MAP_OPENAPI_AUTO_COLLECT:false}
   persistence: postgres
   security:
     enabled: true
@@ -9,9 +9,9 @@ service-map:
 
 spring:
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://postgres:5432/service_map}
-    username: ${DATABASE_USERNAME:service_map}
-    password: ${DATABASE_PASSWORD:service_map}
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
     hikari:
       maximum-pool-size: ${DATABASE_POOL_SIZE:10}
       minimum-idle: 1
@@ -35,4 +35,4 @@ server:
       cookie:
         http-only: true
         same-site: lax
-        secure: ${SESSION_COOKIE_SECURE:false}
+        secure: ${SESSION_COOKIE_SECURE:true}

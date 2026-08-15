@@ -56,4 +56,17 @@ class CatalogParsingServiceTest {
         assertThat(result.diagnostics.find { it.code == "UNSUPPORTED_YAML_SHAPE" }).isNotNull()
         assertThat(result.diagnostics.find { it.code == "YAML_PARSE_ERROR" }).isNull()
     }
+
+    @Test
+    fun `integration review fixture covers nested rest messaging unresolved and malformed inputs`() {
+        val result = CatalogParsingService().parse(Path("../fixtures/integration-change-review/v1"))
+
+        assertThat(result.services).hasSize(4)
+        assertThat(result.restIntegrations).hasSize(3)
+        assertThat(result.messageBindings).hasSize(4)
+        assertThat(result.diagnostics.find { it.code == "YAML_PARSE_ERROR" }).isNotNull()
+        assertThat(result.restIntegrations.find { it.integrationKey == "inventory-service" }
+            ?.endpointTemplates?.map { it.propertyName })
+            .isEqualTo(listOf("reserve-url", "cancel-url"))
+    }
 }

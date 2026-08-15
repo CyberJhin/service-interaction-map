@@ -10,9 +10,13 @@ import com.servicegraph.catalog.model.ImportSummary
 import com.servicegraph.catalog.model.PersistedCatalog
 import com.servicegraph.catalog.repository.CatalogRepository
 import com.servicegraph.catalog.revision.dto.CatalogRevisionComparisonResponse
+import com.servicegraph.catalog.revision.dto.IntegrationChangeStatus
+import com.servicegraph.catalog.revision.dto.IntegrationChangeSummary
+import com.servicegraph.catalog.revision.dto.ParserCoverageResponse
 import com.servicegraph.catalog.revision.dto.RevisionChangeSet
 import com.servicegraph.catalog.revision.dto.toResponse
 import com.servicegraph.parsing.archive.SafeZipExtractor
+import com.servicegraph.parsing.security.CatalogArchiveRedactor
 import com.servicegraph.parsing.model.DiagnosticSeverity
 import com.servicegraph.parsing.service.CatalogParsingService
 import org.springframework.stereotype.Service
@@ -30,6 +34,9 @@ class CatalogRevisionService(
     private val parsingService: CatalogParsingService,
     private val graphBuildService: GraphBuildService,
     private val openApiCollections: OpenApiCollectionCoordinator,
+    private val archiveRedactor: CatalogArchiveRedactor,
+    private val integrationChangeDetector: IntegrationChangeDetector,
+    private val openApiDiffService: OpenApiRevisionDiffService,
 ) {
     fun list(catalogId: String): List<CatalogRevision> = repository.listRevisions(catalogId)
 
@@ -39,8 +46,9 @@ class CatalogRevisionService(
     fun import(catalogId: String, file: MultipartFile): CatalogRevision {
         if (file.isEmpty) throw CatalogImportException("EMPTY_FILE", "Uploaded ZIP is empty")
         val existing = repository.ensureLegacyRevision(catalogId)
-        val source = file.bytes
-        val hash = sha256(source)
+        val uploadedSource = file.bytes
+        val hash = sha256(uploadedSource)
+        val source = archiveRedactor.redact(uploadedSource).content
         val revisions = repository.listRevisions(catalogId)
         if (revisions.any { it.sourceHash == hash }) throw DuplicateCatalogRevisionException(hash)
 
@@ -104,11 +112,45 @@ class CatalogRevisionService(
         val toServices = to.parsingResult?.services.orEmpty().associateBy { it.identity.canonicalId }
         val fromRelations = from.graph?.relations.orEmpty()
         val toRelations = to.graph?.relations.orEmpty()
+        val integrationChanges = integrationChangeDetector.compare(from.graph, to.graph)
         return CatalogRevisionComparisonResponse(
             fromRevision = fromMeta.toResponse(),
             toRevision = toMeta.toResponse(),
             services = changes(fromServices, toServices),
             relations = relationChanges(fromRelations, toRelations),
+            integrationChanges = integrationChanges,
+            integrationSummary = IntegrationChangeSummary(
+                added = integrationChanges.count { it.status == IntegrationChangeStatus.ADDED },
+                removed = integrationChanges.count { it.status == IntegrationChangeStatus.REMOVED },
+                modified = integrationChanges.count { it.status == IntegrationChangeStatus.MODIFIED },
+                unchanged = integrationChanges.count { it.status == IntegrationChangeStatus.UNCHANGED },
+                ambiguous = integrationChanges.count { it.before?.identityAmbiguous == true || it.after?.identityAmbiguous == true },
+            ),
+            fromParserCoverage = parserCoverage(from),
+            toParserCoverage = parserCoverage(to),
+            technicalObligations = integrationChangeDetector.obligations(integrationChanges),
+            openApiDiff = openApiDiffService.compare(catalogId, fromRevisionId, toRevisionId),
+        )
+    }
+
+    private fun parserCoverage(catalog: PersistedCatalog): ParserCoverageResponse {
+        val parsing = catalog.parsingResult
+        val diagnostics = catalog.graph?.diagnostics ?: parsing?.diagnostics.orEmpty()
+        val counts = diagnostics.groupingBy { it.code }.eachCount().toSortedMap()
+        val ignored = diagnostics.filter { it.code == "MULTIPLE_CONFIG_FILES" }
+            .sumOf { (it.context["ignored"] as? Collection<*>)?.size ?: 0 }
+        return ParserCoverageResponse(
+            configFiles = catalog.summary?.yamlFiles ?: 0,
+            recognizedServices = parsing?.services?.size ?: 0,
+            recognizedRestIntegrations = parsing?.restIntegrations?.size ?: 0,
+            recognizedMessageBindings = parsing?.messageBindings?.size ?: 0,
+            ignoredConfigFiles = ignored,
+            malformedYamlFiles = counts["YAML_PARSE_ERROR"] ?: 0,
+            unresolvedItems = diagnostics.count {
+                it.code.contains("UNRESOLVED") || it.code.startsWith("UNKNOWN_")
+            },
+            ambiguousItems = diagnostics.count { it.code.contains("AMBIGUOUS") },
+            diagnosticsByCode = counts,
         )
     }
 

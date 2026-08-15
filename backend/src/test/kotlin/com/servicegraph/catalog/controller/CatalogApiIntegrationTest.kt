@@ -62,8 +62,10 @@ class CatalogApiIntegrationTest {
             jsonPath("$.language") { value("yaml") }
             jsonPath("$.sizeBytes") { isNumber() }
             jsonPath("$.lineCount") { isNumber() }
+            jsonPath("$.redacted") { value(true) }
         }.andReturn()
         check(json(source.response.contentAsString)["content"].asText().contains("\${DOSE_URL}"))
+        check(!json(source.response.contentAsString)["content"].asText().contains("should-never-be-returned"))
         val graphResult = mockMvc.get("/api/v1/catalogs/{id}/graph", catalogId) {
             param("root", "core-lc")
             param("depth", "1")
@@ -249,6 +251,8 @@ class CatalogApiIntegrationTest {
         mapOf(
             "catalog/core-lc/config.yaml" to """
                 spring:
+                  datasource:
+                    password: should-never-be-returned
                   application:
                     name: core-lc
                   cloud:

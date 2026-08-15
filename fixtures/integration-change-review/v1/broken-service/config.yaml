@@ -1,0 +1,3 @@
+spring:
+  application: [malformed
+  password: do-not-persist

@@ -35,6 +35,8 @@ import type {
   OpenApiCollection,
   OpenApiCollectionDetails,
   OpenApiRelationContract,
+  ManualCoverage,
+  CoverageStatus,
 } from '../types/api'
 
 export class ApiError extends Error {
@@ -205,6 +207,24 @@ export const api = {
   compareRevisions: (catalogId: string, from: string, to: string) => {
     const params = new URLSearchParams({ from, to })
     return request<CatalogRevisionComparison>(`/api/v1/catalogs/${catalogId}/revisions/compare?${params}`)
+  },
+
+  revisionCoverage: (catalogId: string, from: string, to: string) => {
+    const params = new URLSearchParams({ from, to })
+    return request<ManualCoverage[]>(`/api/v1/catalogs/${catalogId}/revisions/compare/coverage?${params}`)
+  },
+
+  updateRevisionCoverage: (catalogId: string, from: string, to: string, body: { integrationIdentity: string; status: CoverageStatus; reference?: string; note?: string }) => {
+    const params = new URLSearchParams({ from, to })
+    return request<ManualCoverage>(`/api/v1/catalogs/${catalogId}/revisions/compare/coverage?${params}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+  },
+
+  uploadRevisionOpenApiSnapshot: (catalogId: string, revisionId: string, serviceId: string, file: File) => {
+    const body = new FormData(); body.append('file', file)
+    const params = new URLSearchParams({ serviceId })
+    return request<OpenApiCollection>(`/api/v1/catalogs/${catalogId}/revisions/${revisionId}/openapi-snapshots?${params}`, { method: 'POST', body })
   },
 
   services: (catalogId: string, query?: string, revisionId?: string) => {

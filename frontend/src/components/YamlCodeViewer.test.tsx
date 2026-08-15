@@ -18,6 +18,7 @@ const source: ServiceSource = {
   content,
   sizeBytes: new TextEncoder().encode(content).length,
   lineCount: 5,
+  redacted: true,
 }
 
 describe('YamlCodeViewer', () => {

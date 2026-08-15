@@ -63,6 +63,7 @@ class StreamBindingExtractor {
                         serviceId = config.identity.canonicalId,
                         relativeFilePath = config.identity.sourceFile,
                         yamlPath = "spring.cloud.stream.bindings.$bindingName",
+                        extractor = "StreamBindingExtractor",
                     ),
                 )
             }

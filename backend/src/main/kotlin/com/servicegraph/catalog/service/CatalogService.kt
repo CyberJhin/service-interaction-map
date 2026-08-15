@@ -18,6 +18,7 @@ import com.servicegraph.catalog.graph.service.GraphQueryService
 import com.servicegraph.parsing.model.BindingDirection
 import com.servicegraph.parsing.model.BrokerType
 import com.servicegraph.parsing.model.DiagnosticSeverity
+import com.servicegraph.parsing.security.YamlSecretRedactor
 import org.springframework.stereotype.Service
 import java.time.Instant
 
@@ -26,6 +27,7 @@ class CatalogService(
     private val repository: CatalogRepository,
     private val graphQueryService: GraphQueryService,
     private val graphBuildService: GraphBuildService,
+    private val yamlSecretRedactor: YamlSecretRedactor,
 ) {
     fun get(catalogId: String): PersistedCatalog = repository.ensureLegacyRevision(catalogId)
 
@@ -42,13 +44,16 @@ class CatalogService(
         val relativeFilePath = service.identity.sourceFile
         val bytes = repository.readSourceFile(catalogId, relativeFilePath, revisionId)
             ?: throw NoSuchElementException("Source configuration '$relativeFilePath' was not found in the archive")
-        val content = bytes.toString(Charsets.UTF_8)
+        // Defense in depth for archives created before redacted-at-rest storage was introduced.
+        val safeBytes = yamlSecretRedactor.redact(bytes).content
+        val content = safeBytes.toString(Charsets.UTF_8)
         return ServiceSourceResponse(
             serviceId = serviceId,
             relativeFilePath = relativeFilePath,
             content = content,
-            sizeBytes = bytes.size,
+            sizeBytes = safeBytes.size,
             lineCount = if (content.isEmpty()) 0 else content.count { it == '\n' } + 1,
+            redacted = true,
         )
     }
 

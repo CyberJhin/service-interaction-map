@@ -9,6 +9,7 @@ data class SourceRef(
     val yamlPath: String,
     val line: Int? = null,
     val column: Int? = null,
+    val extractor: String? = null,
 )
 
 data class ServiceIdentity(

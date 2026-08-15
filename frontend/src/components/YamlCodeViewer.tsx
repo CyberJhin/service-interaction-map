@@ -41,6 +41,11 @@ export function YamlCodeViewer({ source }: YamlCodeViewerProps) {
           </button>
         </div>
       </header>
+      {source.redacted && (
+        <div className="yaml-viewer__redaction" role="status">
+          Секреты скрыты. Значения паролей, токенов, ключей и credentials заменены перед сохранением архива.
+        </div>
+      )}
       <pre className="yaml-code" tabIndex={0}>
         <code>
           {lines.map((line, index) => (

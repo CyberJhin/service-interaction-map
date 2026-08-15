@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: inventory-service
+  cloud:
+    stream:
+      default-binder: kafka
+      bindings:
+        order-created-in-0:
+          destination: commerce.order.created.v1
+          group: inventory-v1
+integration:
+  warehouse-service:
+    base-url: http://warehouse-service
+    stock-url: ${integration.warehouse-service.base-url}/api/v1/stock/{sku}

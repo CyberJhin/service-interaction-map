@@ -264,6 +264,137 @@ export interface CatalogRevisionComparison {
   toRevision: CatalogRevision
   services: RevisionChangeSet
   relations: RevisionChangeSet
+  integrationChanges: IntegrationChange[]
+  integrationSummary: IntegrationChangeSummary
+  fromParserCoverage: ParserCoverage
+  toParserCoverage: ParserCoverage
+  technicalObligations: TechnicalObligation[]
+  openApiDiff: OpenApiRevisionDiff
+}
+
+export type IntegrationChangeStatus = 'ADDED' | 'REMOVED' | 'MODIFIED' | 'UNCHANGED'
+
+export interface EndpointSnapshot {
+  propertyName: string
+  rawValue: string
+  resolvedValue: string | null
+  source: SourceRef
+}
+
+export interface IntegrationSnapshot {
+  stableIdentity: string
+  relationId: string
+  sourceServiceId: string
+  targetServiceId: string
+  externalTarget: boolean
+  protocol: RelationProtocol
+  confidence: RelationConfidence
+  integrationKey: string | null
+  baseUrlRaw: string | null
+  endpointTemplates: EndpointSnapshot[]
+  resolutionStrategy: string | null
+  destination: string | null
+  producerBinding: string | null
+  consumerBinding: string | null
+  producerGroup: string | null
+  consumerGroup: string | null
+  producerBinder: string | null
+  consumerBinder: string | null
+  evidence: SourceRef[]
+  diagnostics: Diagnostic[]
+  identityAmbiguous: boolean
+}
+
+export interface FieldChange {
+  field: string
+  valueType: 'STRING' | 'STRING_LIST' | 'ENUM' | 'BOOLEAN' | 'EVIDENCE' | 'DIAGNOSTICS'
+  beforeValue: unknown
+  afterValue: unknown
+}
+
+export interface IntegrationChange {
+  stableIdentity: string
+  status: IntegrationChangeStatus
+  protocol: RelationProtocol
+  before: IntegrationSnapshot | null
+  after: IntegrationSnapshot | null
+  fieldChanges: FieldChange[]
+}
+
+export interface IntegrationChangeSummary {
+  added: number
+  removed: number
+  modified: number
+  unchanged: number
+  ambiguous: number
+}
+
+export interface ParserCoverage {
+  configFiles: number
+  recognizedServices: number
+  recognizedRestIntegrations: number
+  recognizedMessageBindings: number
+  ignoredConfigFiles: number
+  malformedYamlFiles: number
+  unresolvedItems: number
+  ambiguousItems: number
+  diagnosticsByCode: Record<string, number>
+}
+
+export interface TechnicalObligation {
+  id: string
+  severity: 'INFO' | 'WARNING' | 'CRITICAL'
+  title: string
+  rationale: string
+  integrationIdentity: string
+  status: 'OPEN'
+}
+
+export type CoverageStatus = 'UNASSESSED' | 'MANUAL' | 'AUTOMATED' | 'NOT_APPLICABLE'
+
+export interface ManualCoverage {
+  id: string
+  catalogId: string
+  fromRevisionId: string
+  toRevisionId: string
+  integrationIdentity: string
+  status: CoverageStatus
+  reference: string | null
+  note: string | null
+  assessedById: string | null
+  assessedByName: string
+  assessedAt: string
+  version: number
+}
+
+export interface ContractFieldChange {
+  pointer: string
+  beforeValue: unknown
+  afterValue: unknown
+  breaking: boolean
+  classificationReason: string | null
+}
+
+export interface ContractElementChange {
+  elementType: 'OPERATION' | 'SCHEMA'
+  key: string
+  status: IntegrationChangeStatus
+  breaking: boolean
+  fieldChanges: ContractFieldChange[]
+}
+
+export interface OpenApiRevisionDiff {
+  available: boolean
+  message: string | null
+  fromCollectionId: string | null
+  toCollectionId: string | null
+  services: Array<{
+    serviceId: string
+    beforeDocument: { hash: string; specificationVersion: string; originalContentType: string | null; compressedSizeBytes: number; uncompressedSizeBytes: number } | null
+    afterDocument: { hash: string; specificationVersion: string; originalContentType: string | null; compressedSizeBytes: number; uncompressedSizeBytes: number } | null
+    changes: ContractElementChange[]
+  }>
+  summary: { servicesCompared: number; elementsAdded: number; elementsRemoved: number; elementsModified: number; breakingChanges: number }
 }
 
 export interface Diagnostic {
@@ -297,6 +428,9 @@ export interface SourceRef {
   serviceId: string
   relativeFilePath: string
   yamlPath: string
+  line?: number | null
+  column?: number | null
+  extractor?: string | null
 }
 
 export interface RawRestIntegration {
@@ -332,6 +466,7 @@ export interface ServiceSource {
   content: string
   sizeBytes: number
   lineCount: number
+  redacted: boolean
 }
 
 export interface GraphNode {

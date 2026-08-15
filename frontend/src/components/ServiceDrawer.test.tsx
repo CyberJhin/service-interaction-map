@@ -42,6 +42,7 @@ const source: ServiceSource = {
   content: 'spring:\n  application:\n    name: orders-service\n',
   sizeBytes: 48,
   lineCount: 4,
+  redacted: true,
 }
 
 describe('ServiceDrawer', () => {

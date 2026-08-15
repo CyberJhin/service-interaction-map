@@ -8,6 +8,7 @@ import com.servicegraph.catalog.repository.CatalogRepository
 import com.servicegraph.catalog.graph.service.GraphBuildService
 import com.servicegraph.parsing.archive.InvalidArchiveException
 import com.servicegraph.parsing.archive.SafeZipExtractor
+import com.servicegraph.parsing.security.CatalogArchiveRedactor
 import com.servicegraph.parsing.model.DiagnosticSeverity
 import com.servicegraph.parsing.service.CatalogParsingService
 import org.slf4j.LoggerFactory
@@ -28,12 +29,14 @@ class CatalogImportService(
     private val parsingService: CatalogParsingService,
     private val graphBuildService: GraphBuildService,
     private val openApiCollections: OpenApiCollectionCoordinator,
+    private val archiveRedactor: CatalogArchiveRedactor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun import(file: MultipartFile, name: String?): PersistedCatalog {
         if (file.isEmpty) throw CatalogImportException("EMPTY_FILE", "Uploaded ZIP is empty")
-        val sourceBytes = file.bytes
+        val uploadedBytes = file.bytes
+        val sourceBytes = archiveRedactor.redact(uploadedBytes).content
         val catalogId = "catalog-${UUID.randomUUID()}"
         val revisionId = "revision-${UUID.randomUUID()}"
         val now = Instant.now()
@@ -50,7 +53,7 @@ class CatalogImportService(
             graph = null,
             currentRevisionId = revisionId,
             currentRevisionNumber = 1,
-            sourceHash = sha256(sourceBytes),
+            sourceHash = sha256(uploadedBytes),
         )
         repository.save(record)
         val started = Instant.now()

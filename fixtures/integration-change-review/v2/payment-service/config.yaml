@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: payment-service
+  cloud:
+    stream:
+      default-binder: rabbit
+      bindings:
+        payment-result-out-0:
+          destination: payment.result.v2

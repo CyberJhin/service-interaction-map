@@ -27,6 +27,9 @@ class CatalogParsingService(
             runCatching {
                 val tree = yamlParser.parse(config)
                 require(tree.isObject) { "Root YAML value must be a mapping" }
+                require(tree.path("service-map-redaction-error").asText() != "malformed-yaml") {
+                    "Malformed YAML was omitted during secure redaction"
+                }
                 ParsedServiceConfig(identityResolver.resolve(config, root, tree), tree)
             }.getOrElse { error ->
                 diagnostics += Diagnostic(
