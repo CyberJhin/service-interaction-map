@@ -48,19 +48,107 @@ describe('RevisionsPage change review', () => {
 
     expect(await screen.findByText('Integration Change Review')).toBeVisible()
     expect(await screen.findByText('http://server.internal')).toBeVisible()
-    expect(screen.getByText(/RestIntegrationExtractor/)).toBeVisible()
+    expect(screen.getByText('Изменено: адрес сервиса')).toBeVisible()
+    expect(screen.getByText('Что проверить')).toBeVisible()
+    await user.click(screen.getByText('Технические детали и источник'))
+    expect(screen.getAllByText(/RestIntegrationExtractor/)[0]).toBeVisible()
     expect(screen.getByText('Нужны снимки')).toBeVisible()
-    await user.selectOptions(screen.getByDisplayValue('Не оценено'), 'MANUAL')
-    await user.type(screen.getByPlaceholderText('Ссылка или идентификатор проверки'), 'QA-42')
-    await user.type(screen.getByPlaceholderText('Комментарий оценившего'), 'checked')
-    await user.click(screen.getByRole('button', { name: 'Сохранить оценку' }))
+    await user.selectOptions(screen.getByDisplayValue('Ещё не проверено'), 'MANUAL')
+    await user.type(screen.getByPlaceholderText('Ссылка на задачу, тест или CI'), 'QA-42')
+    await user.type(screen.getByPlaceholderText('Что проверено и какой результат'), 'checked')
+    await user.click(screen.getByRole('button', { name: 'Сохранить результат' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith('catalog-1', 'revision-1', 'revision-2', expect.objectContaining({ status: 'MANUAL', reference: 'QA-42', note: 'checked' })))
+  })
+
+  it('turns endpoint snapshot JSON into readable added removed and modified changes', async () => {
+    const endpointSource = { ...source, yamlPath: 'integration.inventory-service.reserve-url' }
+    const beforeEndpoints = [
+      { propertyName: 'cancel-url', rawValue: '${integration.inventory-service.base-url}/api/v1/reservations/{orderId}', resolvedValue: 'http://inventory-service/api/v1/reservations/{orderId}', source: { ...source, yamlPath: 'integration.inventory-service.cancel-url' } },
+      { propertyName: 'reserve-url', rawValue: '${integration.inventory-service.base-url}/api/v1/reservations/{orderId}', resolvedValue: 'http://inventory-service/api/v1/reservations/{orderId}', source: endpointSource },
+    ]
+    const afterEndpoints = [
+      { propertyName: 'reserve-url', rawValue: '${integration.inventory-service.base-url}/api/v2/reservations/{orderId}', resolvedValue: 'http://inventory-service.internal/api/v2/reservations/{orderId}', source: endpointSource },
+    ]
+    const richComparison: CatalogRevisionComparison = {
+      ...comparison,
+      integrationChanges: [{
+        ...comparison.integrationChanges[0],
+        before: { ...comparison.integrationChanges[0].before!, targetServiceId: 'inventory-service', endpointTemplates: beforeEndpoints },
+        after: { ...comparison.integrationChanges[0].after!, targetServiceId: 'inventory-service', endpointTemplates: afterEndpoints },
+        fieldChanges: [
+          ...comparison.integrationChanges[0].fieldChanges,
+          { field: 'endpointTemplates', valueType: 'STRING_LIST', beforeValue: beforeEndpoints, afterValue: afterEndpoints },
+          { field: 'evidence', valueType: 'EVIDENCE', beforeValue: [source], afterValue: [endpointSource] },
+        ],
+      }],
+    }
+    vi.spyOn(api, 'status').mockResolvedValue({ catalogId: 'catalog-1', name: 'Catalog', status: 'READY', progress: 100, summary, failureCode: null, failureDetail: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', currentRevisionId: 'revision-2', currentRevisionNumber: 2, role: 'OWNER' })
+    vi.spyOn(api, 'revisions').mockResolvedValue(revisions)
+    vi.spyOn(api, 'compareRevisions').mockResolvedValue(richComparison)
+    vi.spyOn(api, 'revisionCoverage').mockResolvedValue([])
+    vi.spyOn(api, 'services').mockResolvedValue([])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/catalogs/catalog-1/revisions']}><Routes><Route path="/catalogs/:catalogId/revisions" element={<RevisionsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+
+    expect(await screen.findByText('3 изменения')).toBeVisible()
+    expect(screen.getByText('Изменён endpoint reserve-url')).toBeVisible()
+    expect(screen.getByText('Удалён endpoint cancel-url')).toBeVisible()
+    expect(screen.getByText('http://inventory-service.internal/api/v2/reservations/{orderId}')).toBeVisible()
+    expect(screen.getByText(/совместимость request\/response DTO/)).toBeVisible()
+    expect(screen.queryByText(/propertyName/)).not.toBeInTheDocument()
   })
 
   it('focuses removed integrations in the source revision', () => {
     const removed = { ...comparison.integrationChanges[0], status: 'REMOVED' as const, after: null }
     expect(buildIntegrationFocusUrl('catalog-1', comparison.fromRevision.id, removed)).toContain('revisionId=revision-1')
     expect(buildIntegrationFocusUrl('catalog-1', comparison.fromRevision.id, removed)).toContain('focusRelation=relation-1')
+  })
+
+  it('uploads an OpenAPI snapshot to any revision without changing the comparison direction', async () => {
+    vi.spyOn(api, 'status').mockResolvedValue({ catalogId: 'catalog-1', name: 'Catalog', status: 'READY', progress: 100, summary, failureCode: null, failureDetail: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', currentRevisionId: 'revision-2', currentRevisionNumber: 2, role: 'OWNER' })
+    vi.spyOn(api, 'revisions').mockResolvedValue(revisions)
+    vi.spyOn(api, 'compareRevisions').mockResolvedValue(comparison)
+    vi.spyOn(api, 'revisionCoverage').mockResolvedValue([])
+    const services = vi.spyOn(api, 'services').mockResolvedValue([{ id: 'checkout-service', displayName: 'checkout-service', resolved: true, declaredName: 'checkout-service', directoryName: 'checkout-service', sourceFile: 'checkout-service/config.yaml', diagnosticCounts: { warning: 0, error: 0 } }])
+    const upload = vi.spyOn(api, 'uploadRevisionOpenApiSnapshot').mockResolvedValue({} as Awaited<ReturnType<typeof api.uploadRevisionOpenApiSnapshot>>)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/catalogs/catalog-1/revisions']}><Routes><Route path="/catalogs/:catalogId/revisions" element={<RevisionsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+
+    const version = await screen.findByLabelText('Версия каталога')
+    expect(version).toHaveValue('revision-2')
+    await user.selectOptions(version, 'revision-1')
+    await waitFor(() => expect(services).toHaveBeenCalledWith('catalog-1', undefined, 'revision-1'))
+    expect(screen.getByLabelText('Было')).toHaveValue('revision-1')
+    expect(screen.getByLabelText('Стало')).toHaveValue('revision-2')
+
+    const document = new File(['openapi: 3.0.3'], 'checkout-service-openapi-v1.yaml', { type: 'application/yaml' })
+    await user.upload(screen.getByLabelText('Файл OpenAPI'), document)
+    await user.click(await screen.findByRole('button', { name: 'Приложить к checkout-service · v1' }))
+
+    await waitFor(() => expect(upload).toHaveBeenCalledWith('catalog-1', 'revision-1', 'checkout-service', document))
+    expect(await screen.findByText('OpenAPI приложен к checkout-service · v1')).toBeVisible()
+  })
+
+  it('swaps comparison revisions when the opposite selected version is chosen', async () => {
+    vi.spyOn(api, 'status').mockResolvedValue({ catalogId: 'catalog-1', name: 'Catalog', status: 'READY', progress: 100, summary, failureCode: null, failureDetail: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', currentRevisionId: 'revision-2', currentRevisionNumber: 2, role: 'OWNER' })
+    vi.spyOn(api, 'revisions').mockResolvedValue(revisions)
+    vi.spyOn(api, 'compareRevisions').mockResolvedValue(comparison)
+    vi.spyOn(api, 'revisionCoverage').mockResolvedValue([])
+    vi.spyOn(api, 'services').mockResolvedValue([])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/catalogs/catalog-1/revisions']}><Routes><Route path="/catalogs/:catalogId/revisions" element={<RevisionsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+
+    const from = await screen.findByLabelText('Было')
+    const to = screen.getByLabelText('Стало')
+    expect(from).toHaveValue('revision-1')
+    expect(to).toHaveValue('revision-2')
+
+    await user.selectOptions(from, 'revision-2')
+
+    expect(from).toHaveValue('revision-2')
+    expect(to).toHaveValue('revision-1')
   })
 
   it('shows immutable previous and current manual coverage values', async () => {
@@ -76,7 +164,7 @@ describe('RevisionsPage change review', () => {
     const user = userEvent.setup()
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/catalogs/catalog-1/revisions']}><Routes><Route path="/catalogs/:catalogId/revisions" element={<RevisionsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
 
-    await user.click(await screen.findByRole('button', { name: 'История оценки' }))
+    await user.click(await screen.findByRole('button', { name: 'История проверки' }))
 
     expect(await screen.findByText('MANUAL → AUTOMATED')).toBeVisible()
     expect(screen.getByText('QA-1 → CI-2')).toBeVisible()

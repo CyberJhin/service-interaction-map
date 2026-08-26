@@ -3,6 +3,8 @@ package com.servicegraph.openapi.parser
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.nio.file.Files
+import java.nio.file.Path
 
 class OpenApiDocumentInspectorTest {
     private val inspector = OpenApiDocumentInspector(ObjectMapper().findAndRegisterModules())
@@ -106,5 +108,22 @@ class OpenApiDocumentInspectorTest {
         check(operation.requestBody?.path("content")?.path("application/xml")?.path("schema")?.path("${'$'}ref")?.asText() == "#/definitions/BillingRequest")
         check(operation.responses.path("200").path("content").fieldNames().asSequence().toSet() == setOf("application/json", "application/problem+json"))
         check(parsed.schemas.size == 2)
+    }
+
+    @Test
+    fun `parses both checkout demo OpenAPI snapshots`() {
+        val mapper = ObjectMapper().findAndRegisterModules()
+        val parser = OpenApiContractParser(inspector, mapper)
+        val fixtures = Path.of("../fixtures/integration-change-review/demo-package")
+
+        val before = parser.parse("c".repeat(64), Files.readAllBytes(fixtures.resolve("checkout-service-openapi-v1.yaml")))
+        val after = parser.parse("d".repeat(64), Files.readAllBytes(fixtures.resolve("checkout-service-openapi-v2.yaml")))
+
+        check(before.inspection.specificationVersion == "3.0.3")
+        check(after.inspection.specificationVersion == "3.0.3")
+        check(before.operations.size == 2)
+        check(after.operations.size == 3)
+        check(before.schemas.map { it.name }.toSet() == setOf("CheckoutRequest", "LineItem", "CheckoutResponse", "ErrorResponse"))
+        check(after.schemas.map { it.name }.toSet() == setOf("CheckoutRequest", "LineItem", "CheckoutResponse", "OrderEvent", "ErrorResponse"))
     }
 }
